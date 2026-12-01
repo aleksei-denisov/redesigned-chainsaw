@@ -12,8 +12,6 @@
 namespace app {
 
 namespace {
-constexpr int kMaxSeries = 6;
-
 QSGGeometry* newGeometry(bool wide) {
     auto* g = new QSGGeometry(QSGGeometry::defaultAttributes_ColoredPoint2D(), 0, 0,
                               wide ? QSGGeometry::UnsignedIntType : QSGGeometry::UnsignedShortType);
@@ -121,14 +119,6 @@ QSGNode* GraphLines::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
     auto* root = static_cast<QSGTransformNode*>(old);
     if (!root) {
         root = new QSGTransformNode;
-        for (int k = 0; k < kMaxSeries; ++k) {
-            auto* node = new QSGGeometryNode;
-            node->setGeometry(newGeometry(false));
-            node->setFlag(QSGNode::OwnsGeometry);
-            node->setMaterial(new QSGVertexColorMaterial);
-            node->setFlag(QSGNode::OwnsMaterial);
-            root->appendChildNode(node);
-        }
         pending_ = true;
     }
     if (!pending_) return root;
@@ -138,6 +128,14 @@ QSGNode* GraphLines::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
     QMatrix4x4 m;
     m.translate(view_ ? static_cast<float>(view_->dx()) : 0.f, 0.f);
     root->setMatrix(m);
+    while (root->childCount() < static_cast<int>(curves.size())) {  // one node per curve, as many as needed
+        auto* node = new QSGGeometryNode;
+        node->setGeometry(newGeometry(false));
+        node->setFlag(QSGNode::OwnsGeometry);
+        node->setMaterial(new QSGVertexColorMaterial);
+        node->setFlag(QSGNode::OwnsMaterial);
+        root->appendChildNode(node);
+    }
     int k = 0;
     for (QSGNode* child = root->firstChild(); child; child = child->nextSibling(), ++k) {
         auto* node = static_cast<QSGGeometryNode*>(child);

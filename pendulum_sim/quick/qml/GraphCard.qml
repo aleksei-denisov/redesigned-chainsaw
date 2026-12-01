@@ -59,6 +59,15 @@ Card {
         }
     }
 
+    // tap: the full-screen explorer (C++ app); a drag still scrolls the page
+    TapHandler {
+        enabled: typeof explorer !== "undefined" && card.view !== null
+        onTapped: {
+            if (timeHeld < 0.5 && !panel.editing)
+                explorer.openView(card.view, card.colors)
+        }
+    }
+
     TextMetrics { id: labelWidth; font.family: Theme.monoFont; font.pixelSize: 11; text: "-000.00" }
 
     Item {

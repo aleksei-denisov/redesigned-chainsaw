@@ -15,6 +15,7 @@
 #include <memory>
 #include <optional>
 
+#include "pendulum/session/plot.hpp"
 #include "pendulum/session/jobs.hpp"
 
 namespace app {
@@ -74,6 +75,8 @@ public:
     QString newGains() const { return new_; }
     QVariantList metrics() const { return metrics_; }
     QVariantList preview() const { return preview_; }
+    /// θ1 in degrees after the same push, before and after, with every sample (graph explorer).
+    std::vector<pendulum::session::plot::Curve> previewCurves() const;
     bool canApply() const { return result_.has_value(); }
     std::optional<double> pushTestSeconds() const { return push_test_s_; }
     int workers() const { return workers_; }

@@ -23,6 +23,9 @@ add_library(pendulum_core
     src/session/forms.cpp
     src/session/texts.cpp
     src/session/jobs.cpp
+    src/session/plot.cpp
+    src/session/explorer.cpp
+    src/simulation/recording.cpp
 )
 target_include_directories(pendulum_core PUBLIC include)
 find_package(Threads REQUIRED)

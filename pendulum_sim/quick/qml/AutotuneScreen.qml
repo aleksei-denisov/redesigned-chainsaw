@@ -209,6 +209,11 @@ Item {
                 Layout.preferredHeight: 2
                 radius: Theme.radiusCard
                 Caption { x: 14; y: 12; text: "Best recoverable push per round" }
+                TapHandler {
+                    enabled: typeof explorer !== "undefined"
+                    onTapped: explorer.openSeries("Best recoverable push per round", "N", "round",
+                                                  [{ ys: autotune.history, color: Theme.accent, label: "best" }], [])
+                }
                 MiniChart {
                     anchors.fill: parent
                     anchors.margins: 12
@@ -224,6 +229,12 @@ Item {
                 Layout.preferredHeight: 1
                 radius: Theme.radiusCard
                 Caption { x: 14; y: 12; text: "Candidates of this round (recoverable push)" }
+                TapHandler {
+                    enabled: typeof explorer !== "undefined"
+                    onTapped: explorer.openSeries("Candidates of this round", "N", "candidate",
+                                                  [{ ys: autotune.candidates, color: Theme.angle, dots: true,
+                                                     label: "push" }], [])
+                }
                 MiniChart {
                     anchors.fill: parent
                     anchors.margins: 12
@@ -314,6 +325,10 @@ Item {
             Layout.fillHeight: true
             radius: Theme.radiusCard
             visible: autotune.preview.length > 0
+            TapHandler {
+                enabled: typeof explorer !== "undefined"
+                onTapped: explorer.openPreview([Theme.textMuted, Theme.accent])
+            }
             Caption { x: 14; y: 12; text: "θ1 after the test push · before / after" }
             Row {
                 anchors.right: parent.right

@@ -21,6 +21,7 @@
 #include "backend/parameters.h"
 #include "backend/autotune.h"
 #include "backend/experiments.h"
+#include "backend/explorer.h"
 #include "backend/settings.h"
 #include "backend/simulation.h"
 #include "pendulum/simulation/scenarios.hpp"
@@ -41,6 +42,7 @@ struct Backend {
     ControllerBridge* controller = nullptr;
     AutotuneBridge* autotune = nullptr;
     ExperimentsBridge* experiments = nullptr;
+    ExplorerBridge* explorer = nullptr;
 };
 
 }  // namespace
@@ -63,7 +65,10 @@ int main(int argc, char* argv[]) {
     QCommandLineOption tuneOpt("autotune", "With --screenshot: start a quick search; shoot it running or its result.",
                                "running|result");
     QCommandLineOption expOpt("experiments", "With --screenshot: two experiment runs (the second with a changed gain).");
-    cli.addOptions({themeOpt, screenOpt, scenarioOpt, benchOpt, smokeOpt, shotOpt, sizeOpt, tuneOpt, expOpt});
+    QCommandLineOption explorerOpt("explorer", "With --screenshot: open this graph full-screen after 4 s of running.",
+                                   "angle|control|…");
+    cli.addOptions({themeOpt, screenOpt, scenarioOpt, benchOpt, smokeOpt, shotOpt, sizeOpt, tuneOpt, expOpt,
+                    explorerOpt});
     cli.process(app);
 
     for (const char* f : {"SpaceGrotesk-Regular.ttf", "SpaceGrotesk-Medium.ttf", "SpaceGrotesk-Bold.ttf",
@@ -151,6 +156,9 @@ int main(int argc, char* argv[]) {
             b.experiments = new ExperimentsBridge(b.sim, b.controller, &app);
             ctx->setContextProperty("autotune", b.autotune);
             ctx->setContextProperty("experiments", b.experiments);
+            b.explorer = new ExplorerBridge(b.sim, b.graphs, b.experiments, b.autotune, &app);
+            ctx->setContextProperty("explorer", b.explorer);
+            b.frames->listeners.push_back([x = b.explorer](double now) { x->onFrame(now); });
             QObject::connect(settings, &SettingsBridge::frameRateChanged, b.frames,
                              [&] { b.frames->setMode(settings->frameRate()); });
             QObject::connect(settings, &SettingsBridge::graphRateChanged, b.graphs,
@@ -161,7 +169,9 @@ int main(int argc, char* argv[]) {
                     b.sim->resume();
                 else if (s == Qt::ApplicationSuspended || s == Qt::ApplicationHidden) {
                     b.bench->cancel();
-                    b.autotune->cancel();  // a running search stops; its best result so far is offered
+                    // a running search stops (its best result so far is offered), unless the app
+                    // is only in the background because the user is choosing where to save a graph
+                    if (!b.explorer->picking()) b.autotune->cancel();
                     b.sim->suspend();
                 }
             });
@@ -183,13 +193,28 @@ int main(int argc, char* argv[]) {
             const int ms = static_cast<int>(1000 * cli.value(smokeOpt).toDouble());
             const QStringList screens = {"simulate", "graphs", "controller", "model",
                                          "autotune", "experiments", "settings", "simulate"};
+            // then the graph explorer, live with a pinch of the controls
+            QTimer::singleShot(ms * screens.size(), &app, [&] {
+                b.explorer->openGraph("angle", {QColor("#2F5BFF"), QColor("#1D3FCC"), QColor("#0E9384")});
+                std::printf("explorer %s\n", b.explorer->isOpen() ? "open" : "NOT OPEN");
+                if (!b.explorer->isOpen()) result = 1;
+            });
+            QTimer::singleShot(ms * screens.size() + ms / 2, &app, [&] {
+                b.explorer->setScroll(true);
+                b.explorer->wheel(200, 100, 2, false);
+                b.explorer->setLive(false);
+                b.explorer->fit();
+                b.explorer->now();
+                b.explorer->setLive(true);
+            });
             for (int i = 0; i < screens.size(); ++i)
                 QTimer::singleShot(ms * i, &app, [&, s = screens[i]] {
                     shell->setScreen(s);
                     std::printf("screen %s · %s · %s\n", qPrintable(s), qPrintable(b.sim->fpsText()),
                                 qPrintable(b.frames->statsText().replace('\n', " · ")));
                 });
-            QTimer::singleShot(ms * screens.size(), &app, [&] {
+            QTimer::singleShot(ms * (screens.size() + 1), &app, [&] {
+                b.explorer->close();
                 std::printf("smoke test done, %d QML warnings\n", warnings);
                 app.exit(warnings ? 2 : result);
             });
@@ -211,6 +236,20 @@ int main(int argc, char* argv[]) {
                     b.experiments->run();
                 });
                 delay = 6000;
+            }
+            if (cli.isSet(explorerOpt)) {
+                delay = 6000;
+                QTimer::singleShot(4000, &app, [&] {
+                    b.sim->push(1);
+                });
+                QTimer::singleShot(5000, &app, [&] {
+                    const bool dark = settings->isDark();
+                    b.explorer->openGraph(cli.value(explorerOpt),
+                                          dark ? QVariantList{QColor("#7C97FF"), QColor("#F5A524"), QColor("#2ED3B7")}
+                                               : QVariantList{QColor("#2F5BFF"), QColor("#B54708"), QColor("#0E9384")});
+                    b.explorer->touches({QVariantMap{{"id", 1}, {"x", 300.0}, {"y", 120.0}}});
+                    b.explorer->touches({});
+                });
             }
             QTimer::singleShot(delay, &app, [&] {
                 const QImage img = window->grabWindow();

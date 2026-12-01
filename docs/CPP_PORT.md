@@ -66,7 +66,7 @@ The JSON library is nlohmann/json (config and result files, reference data).
 | 2 | Done — physics and controllers, matching the reference data (physics to 1e-12) |
 | 3 | Done — simulation engine, experiments, scenarios, auto-tune (improvements 1–4 included) |
 | 4 | Done — session layer: edit rules, Session + operations, undo/redo, slider mappings, forms, texts, background jobs |
-| 5 | In progress — stage 1 done: app shell, Simulate, Graphs and Settings screens on the C++ core; Android APK in CI. Stage 2 done: Controller and Model screens. Stage 3 done: Auto-tune and Experiments screens |
+| 5 | In progress — stage 1 done: app shell, Simulate, Graphs and Settings screens on the C++ core; Android APK in CI. Stage 2 done: Controller and Model screens. Stage 3 done: Auto-tune and Experiments screens. Stage 4 done: graph analyser (device check pending) |
 
 ### Phase 5, stage 1: the app on the C++ core
 
@@ -126,7 +126,7 @@ clear, and peak-keeping thinning. New command-line options for CI screenshots:
 cmake -S cpp -B cpp/build -DPENDULUM_BUILD_APP=ON && cmake --build cpp/build --parallel
 cpp/build/app/PendulumCpp                       # --theme dark --screen graphs --scenario double_cart_lqr
 cpp/build/app/PendulumCpp --benchmark           # performance test, report on stdout
-cpp/build/app/PendulumCpp --smoke-test 3        # visit the ported screens, fail on QML warnings
+cpp/build/app/PendulumCpp --smoke-test 3        # visit the screens and the graph analyser, fail on QML warnings
 ```
 
 Android: CI builds `PendulumCpp.apk` (application id `com.adenisov.invertedpendulumcpp`, Android 9+,
@@ -169,6 +169,38 @@ Performance test, desktop CI-class machine with software rendering (Mesa llvmpip
 | Simulate, pushes | 62.5 | 0 | 0.61 / 1.29 ms | 0.90 ms |
 | Simulate 4× | 62.5 | 0 | 0.53 / 0.85 ms | 0.53 ms |
 | Graphs screen, pushes | 62.5 | 0 | 0.60 / 1.06 ms | 1.14 ms |
+
+### Phase 5, stage 4: graph analyser
+
+Every graph opens full-screen: live graphs (Graphs cards and Simulate graph tiles), experiment
+charts, and the Auto-tune progress charts and before / after preview. The behaviour follows the
+feature list under "Graph analyser" below; Back and **Close** return to the screen it came from.
+
+| New | Contents |
+|---|---|
+| `core/session/plot` | Qt-free plot maths ported from `mobile/plot_math.py` (visible slice, min / max downsampling, ranges, zoom, read-out, CSV identical to Python's); golden group `plot.json` |
+| `core/session/explorer` | `Explorer`: view window, Live / Scroll / Fit / Now, drag, pinch, tap and double tap, wheel, read-out cursor, second axis for a graph that mixes two units |
+| `core/simulation/recording` | `Recording`: every telemetry column of the run, up to 360 000 rows (30 minutes at 200 Hz, about 50 MB) |
+| `app/backend/explorer` | `ExplorerBridge` (`explorer` in QML): draws the visible part as scene-graph geometry, shades saturated stretches on live graphs, writes CSV and PNG to a path or a `content://` URI |
+| `quick/qml/GraphExplorer.qml` | The screen. Shared QML: it is only loaded when the `explorer` object exists, so the Python Qt Quick app is unchanged |
+
+Behaviour to know:
+
+- The recording starts again on reset or a new configuration. Telemetry faster than 200 Hz keeps
+  less than 30 minutes.
+- Saturated stretches are shaded on live graphs only; experiment runs show the saturation warning
+  on their cards instead.
+- Where a live run is shorter than the time window, the axis reaches below 0 s and a tap there
+  reads the first sample (as in Python).
+- There is no min / max pyramid: each redraw scans the visible samples. With a full 30-minute
+  recording on the development machine, drawing all of it (3 curves) took 6–8 ms and a zoomed
+  view under 1 ms. Whether the tablet holds 120 fps fully zoomed out is **not measured yet**; the
+  debug overlay shows "graph … ms".
+
+Tests: `cpp/tests/test_explorer.cpp` and `cpp/app/tests/test_explorer_bridge.cpp`. CI adds a
+screenshot (`--screenshot … --explorer angle`). Two-finger gestures are unit-tested only, and
+saving through Android's file dialog has to be checked on a device. A Linux build against the
+distribution's Qt also needs the QML modules for `QtCore` and `QtQuick.Dialogs`.
 
 ### Phase 4 contents
 

@@ -31,12 +31,18 @@
       "rel": 1e-09,
       "abs": 1e-12,
       "note": "forms, edit rules, texts; states after 0.2 s of simulation"
+    },
+    "plot": {
+      "rel": 1e-12,
+      "abs": 1e-12,
+      "note": "graph explorer numerics"
     }
   },
   "files": [
     "control.json",
     "experiment.json",
     "physics.json",
+    "plot.json",
     "session.json",
     "simulation.json",
     "tuning.json"

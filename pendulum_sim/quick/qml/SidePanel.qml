@@ -5,7 +5,7 @@ import Instrument 1.0
 // The configurable side panel of the Simulate screen (layout: the `panel` backend).
 // Rows of tiles – half-width values share a row (two in the side column, four in
 // portrait), graphs and status tiles take a row each; "fill" graphs share the height
-// that is left. Long-press a tile to edit: tap a tile to change it, drag it by its
+// that is left. Tap a graph to explore it (C++ app). Long-press a tile to edit: tap a tile to change it, drag it by its
 // grip to move it, × removes it, the bar on top adds tiles; Done or Back finishes.
 Item {
     id: sidePanel
@@ -244,7 +244,12 @@ Item {
             anchors.fill: parent
             pressAndHoldInterval: 500
             onPressAndHold: if (!panel.editing) panel.editing = true
-            onClicked: if (panel.editing) panel.selected = frame.tileId
+            onClicked: {                                                 // else a graph tile: the explorer (C++ app)
+                if (panel.editing)
+                    panel.selected = frame.tileId
+                else if (frame.tile.type === "graph" && frame.tile.view && typeof explorer !== "undefined")
+                    explorer.openView(frame.tile.view, Theme.tilePalette)
+            }
         }
 
         // edit-mode decorations

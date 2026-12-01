@@ -251,14 +251,15 @@ void Mesh::append(const Mesh& o) {
     for (auto i : o.indices) indices.push_back(i + offset);
 }
 
-namespace {
-constexpr double kMiterLimit = 2.0;
-const std::uint32_t kQuads[18] = {0, 1, 4, 1, 5, 4, 1, 2, 5, 2, 6, 5, 2, 3, 6, 3, 7, 6};
-
 Rgba premultiplied(Rgba c) {
     return {static_cast<std::uint8_t>(c[0] * c[3] / 255), static_cast<std::uint8_t>(c[1] * c[3] / 255),
             static_cast<std::uint8_t>(c[2] * c[3] / 255), c[3]};
 }
+
+namespace {
+constexpr double kMiterLimit = 2.0;
+const std::uint32_t kQuads[18] = {0, 1, 4, 1, 5, 4, 1, 2, 5, 2, 6, 5, 2, 3, 6, 3, 7, 6};
+
 }  // namespace
 
 Mesh stroke(const std::vector<double>& x, const std::vector<double>& y, double width, double feather, Rgba rgba,

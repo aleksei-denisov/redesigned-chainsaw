@@ -176,6 +176,8 @@ void SimHost::publish(Loop& loop) {
         loop.published_epoch = loop.epoch;
         loop.copied = 0;
         tel_start_ = tel_written_;
+        recording_.clear();
+        ++recording_id_;
     }
     // rows the recorder got since the last publish (it keeps at least its window)
     const std::uint64_t version = rec.version();
@@ -183,7 +185,10 @@ void SimHost::publish(Loop& loop) {
     if (loop.copied > version) loop.copied = 0;  // recorder cleared (reset)
     fresh = std::min<std::uint64_t>(fresh, rec.size());
     const long size = static_cast<long>(tel_.size());
-    for (std::size_t k = rec.size() - fresh; k < rec.size(); ++k) tel_[tel_written_++ % size] = rec.row(k);
+    for (std::size_t k = rec.size() - fresh; k < rec.size(); ++k) {
+        tel_[tel_written_++ % size] = rec.row(k);
+        recording_.append(rec.row(k));
+    }
     loop.copied = version;
     tel_rate_ = sim.config().simulation.telemetry_rate_hz;
 
@@ -258,6 +263,14 @@ std::map<int, std::vector<double>> SimHost::tail(const std::vector<int>& columns
         for (int c : cols) out[c].push_back(row[c]);
     }
     return out;
+}
+
+SimHost::RecordingPart SimHost::recording(long known_id, std::size_t from, const std::vector<int>& columns,
+                                          std::vector<std::vector<double>>& out) const {
+    std::lock_guard lock(mutex_);
+    if (known_id != recording_id_) from = 0;
+    const std::size_t start = recording_.read(from, columns, out);
+    return {recording_id_, recording_.first(), start, recording_.end()};
 }
 
 double SimHost::latest(int column) const {

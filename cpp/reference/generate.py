@@ -20,6 +20,8 @@ experiment   ``run_experiment`` metrics for every scenario
 session      form fields and values, a scripted session (edits, structure changes, LQR,
              undo of the model) with the configuration and simulator state after each step,
              slider mappings, edit rules and texts
+plot         ``mobile.plot_math``: slices, min/max downsampling, runs, ranges, zoom, value
+             read-out and the CSV text of the graph explorer
 tuning       ``max_recoverable_push`` and ``tuning2.evaluate_controller`` for fixed
              candidate controllers, plus the candidates and scores of one seeded
              ``tuning2.tune`` run (workers = 1)
@@ -70,6 +72,7 @@ TOLERANCES = {
     "experiment": {"rel": 1e-6, "abs": 1e-9, "note": "metrics from long runs"},
     "tuning": {"rel": 1e-9, "abs": 1e-12, "note": "push forces from bisection; must match exactly up to rounding"},
     "session": {"rel": 1e-9, "abs": 1e-12, "note": "forms, edit rules, texts; states after 0.2 s of simulation"},
+    "plot": {"rel": 1e-12, "abs": 1e-12, "note": "graph explorer numerics"},
 }
 
 
@@ -417,7 +420,47 @@ def gen_session() -> None:
                       "rules": rule_cases, "run_config": config_to_dict(run.config)})
 
 
+# ----------------------------------------------------------------- plot
+def gen_plot() -> None:
+    import tempfile
+
+    from pendulum_sim.mobile import plot_math as pm
+
+    x = np.arange(400) * 0.005
+    y = np.sin(7.0 * x) + 0.3 * np.sin(91.0 * x)
+    y[[17, 18, 200]] = np.nan
+    wrapped = pm.wrap_degrees(400.0 * x - 150.0)
+    wrapped[[40, 41, 399]] = np.nan
+
+    slices = [[a, b, [s.start, s.stop]] for a, b in ((0.5, 1.0), (-1.0, 0.0), (1.999, 5.0), (3.0, 4.0), (0.0, 2.0))
+              for s in [pm.visible_slice(x, a, b)]]
+    down = []
+    for x0, x1, columns in ((0.0, 2.0, 50), (0.4, 1.3, 20), (0.0, 2.0, 1000), (0.5, 0.5, 4)):
+        sl = pm.visible_slice(x, x0, x1)
+        xs, ys = pm.downsample_minmax(x[sl], y[sl], x0, x1, columns)
+        down.append({"x0": x0, "x1": x1, "columns": columns, "x": xs, "y": ys})
+    runs = [{"wrap": wrap, "runs": [[r.start, r.stop] for r in pm.finite_runs(wrapped, wrap=wrap)]}
+            for wrap in (False, True)]
+    ranges = [[lo, hi, span, list(pm.padded_range(lo, hi, span))]
+              for lo, hi, span in ((-1.0, 2.0, 0.5), (0.2, 0.2001, 1.0), (math.nan, math.nan, 2.0))]
+    zooms = [[lo, hi, f, c, list(pm.zoom_range(lo, hi, f, c, min_span=1e-6))]
+             for lo, hi, f, c in ((0.0, 10.0, 2.0, 2.5), (-1.0, 1.0, 0.5, 0.9), (0.0, 1.0, 1e9, 0.3), (5.0, 5.0, 2.0, 5.0))]
+    reads = [[at, pm.value_at(x, y, at)] for at in (-3.0, 0.0, 0.0024, 0.0026, 0.086, 1.0, 9.0)]
+    a = pm.Curve(x[:5], y[:5], label="θ1")
+    b = pm.Curve(x[:5], wrapped[:5], label="force, N")
+    c = pm.Curve(x[16:19], y[16:19])
+    csv_text = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for key, curves in (("shared", [a, b]), ("separate", [a, c])):
+            path = Path(tmp) / "c.csv"
+            pm.write_curves_csv(path, curves)
+            csv_text[key] = path.read_bytes().decode("utf-8")
+    write("plot", {"x": x, "y": y, "wrapped": wrapped, "slices": slices, "downsample": down, "finite_runs": runs,
+                   "padded": ranges, "zoom": zooms, "value_at": reads, "csv": csv_text})
+
+
 GROUPS: dict[str, Callable[[], None]] = {
+    "plot": gen_plot,
     "physics": gen_physics,
     "control": gen_control,
     "simulation": gen_simulation,

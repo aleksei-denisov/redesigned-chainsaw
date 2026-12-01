@@ -12,10 +12,15 @@ Item {
     readonly property bool wide: width >= height
     property bool reportOpen: false
     property bool pushForceOpen: false
+    // the full-screen graph explorer (C++ app only: the Python app has no `explorer`)
+    readonly property bool hasExplorer: typeof explorer !== "undefined"
+    readonly property bool exploring: hasExplorer && explorer.open
 
     Keys.onBackPressed: (event) => {
         event.accepted = true
-        if (reportOpen)
+        if (exploring)
+            explorer.close()
+        else if (reportOpen)
             reportOpen = false
         else if (pushForceOpen)
             pushForceOpen = false
@@ -35,6 +40,7 @@ Item {
         anchors.fill: parent
         anchors.margins: Theme.pad
         spacing: Theme.gap
+        visible: !shell.exploring               // nothing underneath is drawn or computed
 
         Item {
             id: screens
@@ -59,7 +65,7 @@ Item {
                           : modelData === "experiments" ? "ExperimentsScreen.qml" : "SettingsScreen.qml"
                     onCurrentChanged: if (current) visited = true
                     Component.onCompleted: if (current) visited = true
-                    onLoaded: item.shown = Qt.binding(() => screenLoader.current && shell.visible)
+                    onLoaded: item.shown = Qt.binding(() => screenLoader.current && shell.visible && !shell.exploring)
                 }
             }
         }
@@ -143,12 +149,19 @@ Item {
         }
     }
 
+    // ------------------------------------------------------- graph explorer
+    Loader {
+        anchors.fill: parent
+        active: shell.exploring
+        source: active ? "GraphExplorer.qml" : ""
+    }
+
     // ------------------------------------------------------------------ toast
     Rectangle {
         id: toast
         property string text
         anchors.horizontalCenter: parent.horizontalCenter
-        y: dock.y + Theme.pad - height - Theme.gap
+        y: shell.exploring ? parent.height - height - 40 : dock.y + Theme.pad - height - Theme.gap
         width: Math.min(toastText.implicitWidth + 32, parent.width - 2 * Theme.pad)
         height: toastText.implicitHeight + 20
         radius: Theme.radiusButton
@@ -196,6 +209,7 @@ Item {
             y: 6
             font.pixelSize: 11
             text: sim.fpsText + " · " + frames.statsText
+                  + (shell.exploring ? " · graph " + explorer.drawMs.toFixed(1) + " ms" : "")
         }
     }
 

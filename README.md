@@ -111,4 +111,6 @@ start.sh / start.bat       one-step launchers
 
 A C++ version with a Qt Quick interface for Android, iOS and the desktop is being built in
 `cpp/` on the `cpp-core` branch. The Python package stays the reference implementation.
+The Android build has every screen of the Qt Quick app plus a full-screen graph analyser
+(tap any graph: zoom, pan, read values, save PNG or CSV).
 Plan, build commands and feature matrix: [docs/CPP_PORT.md](docs/CPP_PORT.md).

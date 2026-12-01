@@ -17,6 +17,7 @@
 #include "formmodel.h"
 #include "pendulum/session/forms.hpp"
 #include "pendulum/session/jobs.hpp"
+#include "pendulum/session/plot.hpp"
 
 namespace app {
 
@@ -52,6 +53,10 @@ public:
     QVariantList plots() const { return plots_; }
     QVariantList runs() const;
     const std::vector<pendulum::ExperimentResult>& results() const { return results_; }
+
+    /// A comparison plot with every sample (the graph explorer): one curve per visible run,
+    /// with the run's colour index in `colors`. `key` as in `plots`.
+    std::vector<pendulum::session::plot::Curve> curves(const std::string& key, std::vector<int>* colors = nullptr) const;
 
     Q_INVOKABLE void run();
     Q_INVOKABLE void cancel();

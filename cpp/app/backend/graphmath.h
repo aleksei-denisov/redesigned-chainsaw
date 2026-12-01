@@ -89,6 +89,9 @@ struct Mesh {
     bool empty() const { return indices.empty(); }
 };
 
+/// Colour as the scene graph expects it (premultiplied by alpha).
+Rgba premultiplied(Rgba c);
+
 /// Polyline as antialiased triangles: four vertices per point (outer, inner, inner, outer),
 /// miter-limited; `breaks[i]` starts a new piece at point i; dash > 0 drops every other dash.
 Mesh stroke(const std::vector<double>& x, const std::vector<double>& y, double width, double feather, Rgba rgba,

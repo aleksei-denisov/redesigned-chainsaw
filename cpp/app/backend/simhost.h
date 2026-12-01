@@ -20,6 +20,7 @@
 #include "pendulum/session/session.hpp"
 #include "pendulum/simulation/engine.hpp"
 #include "pendulum/simulation/realtime.hpp"
+#include "pendulum/simulation/recording.hpp"
 
 namespace app {
 
@@ -28,6 +29,9 @@ inline constexpr double kBudgetS = 0.006;        ///< physics work per tick befo
 inline constexpr int kHistory = 128;             ///< samples kept for interpolation
 inline constexpr double kRenderDelayS = 0.006;   ///< the GUI shows the state this long ago
 inline constexpr double kTelemetryWindowS = 30.0;
+/// The graph explorer's recording: 30 minutes at 200 Hz (about 50 MB when full); faster
+/// telemetry rates keep correspondingly less time.
+inline constexpr std::size_t kRecordingRows = 360'000;
 
 double monotonic();  ///< steady clock [s]
 
@@ -83,6 +87,16 @@ public:
     bool read(Sample& out, std::optional<double> wall = std::nullopt) const;
     /// The last `seconds` of this epoch's telemetry for `columns` (Column indices); "t" always first.
     std::map<int, std::vector<double>> tail(const std::vector<int>& columns, double seconds) const;
+    /// Rows of the long recording from row `from` on, appended to `out` (one vector per column).
+    struct RecordingPart {
+        long id = 0;              ///< changes when the recording starts afresh (reset, new configuration)
+        std::size_t first = 0;    ///< oldest row still held
+        std::size_t start = 0;    ///< first row copied
+        std::size_t end = 0;      ///< pass as `from` next time
+    };
+    /// `known_id`: the id of the previous call; a different recording is copied from its start.
+    RecordingPart recording(long known_id, std::size_t from, const std::vector<int>& columns,
+                            std::vector<std::vector<double>>& out) const;
     double latest(int column) const;  ///< newest telemetry value (NaN before the first row)
     HostStats stats() const;
     std::optional<std::pair<MessageKind, std::string>> message();  ///< a new message, once
@@ -99,6 +113,8 @@ private:
     std::vector<pendulum::TelemetryRow> tel_;
     long tel_written_ = 0, tel_start_ = 0;
     double tel_rate_ = 200.0;
+    pendulum::Recording recording_{kRecordingRows};
+    long recording_id_ = 1;
     HostStats stats_;
     long msg_seq_ = 0, msg_seen_ = 0;
     std::pair<MessageKind, std::string> msg_;

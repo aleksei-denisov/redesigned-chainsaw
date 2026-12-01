@@ -107,6 +107,11 @@ Item {
                     height: 220
                     radius: Theme.radiusCard
                     Caption { x: 14; y: 12; text: modelData.title }
+                    TapHandler {
+                        enabled: typeof explorer !== "undefined"
+                        onTapped: explorer.openExperiment(modelData.key, modelData.title, modelData.unit,
+                                                          Theme.runColors, modelData.hlines)
+                    }
                     MiniChart {
                         anchors.fill: parent
                         anchors.margins: 12
@@ -175,6 +180,15 @@ Item {
                                 Mono { text: modelData.value; font.pixelSize: 13 }
                             }
                         }
+                    }
+                    Text {                          // C++ app: saturation warning (modelData.note)
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        visible: text.length > 0
+                        text: modelData.note || ""
+                        color: Theme.angle
+                        font.family: Theme.uiFont
+                        font.pixelSize: 13
                     }
                     Mono {
                         width: parent.width

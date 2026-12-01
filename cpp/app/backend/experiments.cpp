@@ -219,6 +219,33 @@ void ExperimentsBridge::useGains(int i) {
         Q_EMIT sim_->message("info", QStringLiteral("Gains of '%1' applied (undo on Controller)").arg(qs(r.name)));
 }
 
+std::vector<pendulum::session::plot::Curve> ExperimentsBridge::curves(const std::string& key,
+                                                                     std::vector<int>* colors) const {
+    std::vector<pendulum::session::plot::Curve> out;
+    for (std::size_t i = 0; i < results_.size(); ++i) {
+        const auto& r = results_[i];
+        if (!r.visible || !r.data.count("t")) continue;
+        std::vector<double> y;
+        if (key == "angle" && segment_ < r.nSegments())
+            y = r.angleDeg(segment_);
+        else if (key == "error" && segment_ < r.nSegments())
+            y = r.errorDeg(segment_);
+        else if (key == "effort" && r.data.count("actuator"))
+            y = r.data.at("actuator");
+        else if (key == "cart" && r.config.plant.hasCart() && r.data.count("x"))
+            y = r.data.at("x");
+        else
+            continue;
+        pendulum::session::plot::Curve c;
+        c.x = std::make_shared<std::vector<double>>(r.data.at("t"));
+        c.y = std::move(y);
+        c.label = r.name;
+        out.push_back(std::move(c));
+        if (colors) colors->push_back(colors_[i]);
+    }
+    return out;
+}
+
 QVariantList ExperimentsBridge::makePlots() const {
     QVariantList out;
     if (results_.empty()) return out;
@@ -228,23 +255,12 @@ QVariantList ExperimentsBridge::makePlots() const {
         const std::string key = p.key;
         if (key == "cart" && !has_cart) continue;
         QVariantList series;
-        for (std::size_t i = 0; i < results_.size(); ++i) {
-            const auto& r = results_[i];
-            if (!r.visible) continue;
-            std::vector<double> y;
-            if (key == "angle" && segment_ < r.nSegments())
-                y = r.angleDeg(segment_);
-            else if (key == "error" && segment_ < r.nSegments())
-                y = r.errorDeg(segment_);
-            else if (key == "effort" && r.data.count("actuator"))
-                y = r.data.at("actuator");
-            else if (key == "cart" && r.config.plant.hasCart() && r.data.count("x"))
-                y = r.data.at("x");
-            else
-                continue;
+        std::vector<int> colors;
+        const auto full = curves(key, &colors);
+        for (std::size_t i = 0; i < full.size(); ++i) {
             QVariantList ts, ys;
-            thin(r.data.at("t"), y, ts, ys);
-            series.push_back(QVariantMap{{"xs", ts}, {"ys", ys}, {"color", colors_[i]}});
+            thin(*full[i].x, full[i].y, ts, ys);
+            series.push_back(QVariantMap{{"xs", ts}, {"ys", ys}, {"color", colors[i]}});
         }
         const QString suffix = key == "angle" || key == "error" ? QStringLiteral(" θ%1").arg(segment_ + 1) : QString();
         out.push_back(QVariantMap{{"key", p.key},

@@ -314,6 +314,24 @@ QVariantList AutotuneBridge::previewSeries() const {
     return out;
 }
 
+std::vector<pendulum::session::plot::Curve> AutotuneBridge::previewCurves() const {
+    std::vector<pendulum::session::plot::Curve> out;
+    if (!comparison_) return out;
+    const std::pair<const char*, const pendulum::ExperimentResult*> runs[] = {{"before", &comparison_->first},
+                                                                              {"after", &comparison_->second}};
+    for (const auto& [name, r] : runs) {
+        const auto t = r->data.find("t"), y = r->data.find("theta1");
+        if (t == r->data.end() || y == r->data.end()) continue;
+        pendulum::session::plot::Curve c;
+        c.x = std::make_shared<std::vector<double>>(t->second);
+        c.y = y->second;
+        for (double& v : c.y) v *= 180.0 / std::numbers::pi;
+        c.label = name;
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
 void AutotuneBridge::shutdown() {
     for (auto* w : {worker_.get(), calibration_.get()})
         if (w) {
