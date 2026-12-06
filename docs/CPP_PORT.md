@@ -190,8 +190,7 @@ Behaviour to know:
   less than 30 minutes.
 - Saturated stretches are shaded on live graphs only; experiment runs show the saturation warning
   on their cards instead.
-- Where a live run is shorter than the time window, the axis reaches below 0 s and a tap there
-  reads the first sample (as in Python).
+- A live run shorter than the time window now starts the axis at 0 s (no negative time).
 - There is no min / max pyramid: each redraw scans the visible samples. With a full 30-minute
   recording on the development machine, drawing all of it (3 curves) took 6–8 ms and a zoomed
   view under 1 ms. Whether the tablet holds 120 fps fully zoomed out is **not measured yet**; the

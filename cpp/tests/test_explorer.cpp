@@ -252,3 +252,15 @@ TEST(Recording, KeepsTheNewestRowsInChunks) {
     r.clear();
     EXPECT_EQ(r.size(), 0u);
 }
+
+TEST(Explorer, ShortRunStartsAtZeroNotNegativeTime) {
+    Explorer e;
+    e.openLive(10.0, 1.0);
+    e.setPlotSize(1000, 500);
+    e.curves() = {ramp(3.0)};  // 3 s of data, 10 s window
+    e.follow();
+    EXPECT_DOUBLE_EQ(e.view().x0, 0.0);
+    EXPECT_DOUBLE_EQ(e.view().x1, 3.0);
+    grow(e, 25.0);  // longer than the window: the window slides again
+    EXPECT_DOUBLE_EQ(e.view().x0, 15.0);
+}

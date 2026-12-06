@@ -105,7 +105,8 @@ void Explorer::follow() {
         return;
     }
     const double x1 = e.xmax - live_offset_;
-    const double x0 = live_span_ ? x1 - *live_span_ : e.xmin;
+    // never before the first sample: a run shorter than the window shows 0 .. now, not negative time
+    const double x0 = live_span_ ? std::max(x1 - *live_span_, e.xmin) : e.xmin;
     if (live_y_)
         view_ = View{x0, x1 > x0 ? x1 : x0 + 1.0, live_y_->first, live_y_->second};
     else

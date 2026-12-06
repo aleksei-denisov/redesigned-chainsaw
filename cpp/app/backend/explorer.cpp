@@ -406,7 +406,10 @@ void ExplorerBridge::render() {
 
     // at most two points per device pixel column, columns fixed in x so curves do not shimmer
     const int columns = std::max(1, static_cast<int>(width_ * std::max(dpr_, 1.0)));
-    const double column = (v.x1 - v.x0) / columns;
+    // the column width moves in steps of 2^(1/4), so the column edges stay at the same times while the
+    // span grows (a live whole-run view) and noisy stretches do not shimmer
+    const double raw = (v.x1 - v.x0) / columns;
+    const double column = std::exp2(std::ceil(std::log2(raw) * 4.0) / 4.0);
     const double origin = std::floor(v.x0 / column) * column;
     for (std::size_t k = 0; k < curves.size(); ++k) {
         const auto& c = curves[k];
