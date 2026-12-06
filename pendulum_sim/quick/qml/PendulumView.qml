@@ -11,7 +11,8 @@ import Instrument 1.0
 // physics applies the force exactly at that point (quick-core-v2: MultiLinkPendulum.push_arms).
 // A drag that starts away from the pendulum is a rubber band (C++ app, sim.punchAt): on
 // release a weight flies from the finger through the touch-down point and punches the
-// first point of the pendulum it meets, with the push force along its flight; without
+// first point of the pendulum it meets, with the push force along its flight (one weight
+// at a time; a second finger cancels the band); without
 // sim.punchAt (Python app) it pulls the tip as before.
 // View: two fingers pinch to zoom and drag to move it, a double tap on empty space fits
 // it again (also the Fit view button); on the desktop the wheel zooms and the right or
@@ -230,6 +231,16 @@ Item {
         tipX = jx
     }
 
+    // ---- where the first finger went down: centroid.pressPosition of the DragHandler reads
+    // (0, 0) for touch on Android, so the press is recorded here
+    PointHandler {
+        id: presser
+        target: null
+        property real x0: 0
+        property real y0: 0
+        onActiveChanged: if (active) { x0 = point.position.x; y0 = point.position.y }
+    }
+
     // ---- one finger: pull a point of the pendulum, or stretch the rubber band
     DragHandler {
         id: drag
@@ -238,21 +249,32 @@ Item {
         maximumPointCount: 1
         acceptedButtons: Qt.LeftButton
         property bool band: false                   // a rubber band (started away from the pendulum)
+        property bool cancelled: false              // a second finger came: no shot on release
+        property real anchorX: 0                    // where the finger went down
+        property real anchorY: 0
         property int segment: -1                    // the grabbed point (-1: the tip)
         property real ratio: 1
         property real pointX: 0
         property real pointY: 0
         onActiveChanged: {
             if (active) {
-                var g = view.nearest(centroid.pressPosition.x, centroid.pressPosition.y)
+                anchorX = presser.x0
+                anchorY = presser.y0
+                cancelled = pinch.active
+                var g = view.nearest(anchorX, anchorY)
                 var onIt = g.distance <= view.grabRadius
                 band = !onIt && view.canPunch
                 segment = onIt ? g.segment : -1
                 ratio = onIt ? g.ratio : 1
             } else if (band) {
                 band = false
-                shot.launch(centroid.pressPosition.x, centroid.pressPosition.y,
-                            centroid.position.x, centroid.position.y)
+                // launched a moment later: when a second finger caused the release, the pinch
+                // starts in between and cancels it
+                if (!cancelled && !pinch.active) {
+                    launchDelay.fx = centroid.position.x
+                    launchDelay.fy = centroid.position.y
+                    launchDelay.restart()
+                }
             } else {
                 sim.endDrag()
             }
@@ -265,6 +287,13 @@ Item {
             pointY = p.y
             sim.dragAt((centroid.position.x - p.x) / (view.total * view.pxPerM), segment, ratio)
         }
+    }
+    Timer {
+        id: launchDelay
+        interval: 40
+        property real fx: 0
+        property real fy: 0
+        onTriggered: if (!pinch.active) shot.launch(drag.anchorX, drag.anchorY, fx, fy)
     }
     Rectangle {                                   // the finger's pull, while dragging
         visible: drag.active && !drag.band
@@ -306,9 +335,9 @@ Item {
     Item {
         id: bandView
         anchors.fill: parent
-        visible: drag.active && drag.band
-        readonly property real ax: drag.centroid.pressPosition.x
-        readonly property real ay: drag.centroid.pressPosition.y
+        visible: drag.active && drag.band && !drag.cancelled
+        readonly property real ax: drag.anchorX
+        readonly property real ay: drag.anchorY
         readonly property real fx: drag.centroid.position.x
         readonly property real fy: drag.centroid.position.y
         readonly property real len: Math.max(1, Math.hypot(ax - fx, ay - fy))
@@ -362,6 +391,7 @@ Item {
             var len = Math.hypot(ax - fx, ay - fy)
             if (len < 20)
                 return                           // barely stretched: nothing happens
+            flight.stop()                        // one weight at a time: a new shot replaces one in flight
             dx = (ax - fx) / len
             dy = (ay - fy) / len
             sx = fx
@@ -406,7 +436,6 @@ Item {
                 flying = false
                 flight.stop()
                 sim.punchAt(dx, dy, h.segment, h.ratio)
-                burst.show(h.x, h.y, Math.atan2(dy, dx))
             } else if (px < -50 || py < -50 || px > view.width + 50 || py > view.height + 50) {
                 flying = false                   // missed: gone off the screen
                 flight.stop()
@@ -436,51 +465,6 @@ Item {
             width: 2 * shot.r; height: 2 * shot.r; radius: shot.r
             color: Theme.angle
             antialiasing: true
-        }
-    }
-
-    // ---- the punch: a burst at the point that was hit, opening and fading
-    Canvas {
-        id: burst
-        width: 64; height: 64
-        opacity: 0
-        property real angle: 0
-        function show(x0, y0, a) {
-            x = x0 - width / 2
-            y = y0 - height / 2
-            angle = a
-            requestPaint()
-            burstAnim.restart()
-        }
-        onPaint: {
-            var c = getContext("2d")
-            c.reset()
-            c.translate(width / 2, height / 2)
-            c.rotate(angle)
-            c.beginPath()
-            var spikes = 9
-            for (var i = 0; i < 2 * spikes; ++i) {
-                var rad = (i % 2 === 0) ? 30 : 12
-                var t = Math.PI * i / spikes
-                c.lineTo(rad * Math.cos(t), rad * Math.sin(t))
-            }
-            c.closePath()
-            c.fillStyle = Theme.angle
-            c.globalAlpha = 0.85
-            c.fill()
-            c.globalAlpha = 1
-            c.lineWidth = 2
-            c.strokeStyle = Theme.text
-            c.stroke()
-        }
-        ParallelAnimation {
-            id: burstAnim
-            NumberAnimation { target: burst; property: "scale"; from: 0.3; to: 1.2; duration: 350; easing.type: Easing.OutBack }
-            SequentialAnimation {
-                NumberAnimation { target: burst; property: "opacity"; to: 1; duration: 60 }
-                PauseAnimation { duration: 200 }
-                NumberAnimation { target: burst; property: "opacity"; to: 0; duration: 400 }
-            }
         }
     }
 
@@ -523,6 +507,8 @@ Item {
         property real lastY: 0
         onActiveChanged: {
             if (active) {
+                drag.cancelled = true
+                launchDelay.stop()
                 lastScale = activeScale
                 lastX = centroid.position.x
                 lastY = centroid.position.y

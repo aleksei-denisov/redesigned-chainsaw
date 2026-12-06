@@ -237,7 +237,7 @@ Gestures on the Simulate screen (`PendulumView.qml`, shared with the Python app)
 |---|---|
 | Tap on the pendulum | Push that point sideways with the push force (as before) |
 | One-finger drag starting on the pendulum | Pull that point (as before) |
-| One-finger drag starting away from it | Rubber band: touch-down is the anchor. On release a weight flies from the finger through the anchor (faster for a longer pull, 900–3200 px/s) and punches the first point of the pendulum it crosses, at the moment it gets there, with the push force along its flight for 0.1 s. A burst marks the hit; a miss flies off the screen. A pull under 20 px does nothing |
+| One-finger drag starting away from it | Rubber band: touch-down is the anchor. On release a weight flies from the finger through the anchor (faster for a longer pull, 900–3200 px/s) and punches the first point of the pendulum it crosses, at the moment it gets there, with the push force along its flight for 0.1 s; no hit animation. One weight at a time, a second finger cancels the band, a miss flies off the screen, a pull under 20 px does nothing. The touch-down point comes from a `PointHandler` (the DragHandler's `centroid.pressPosition` reads (0, 0) for touch on Android) |
 | Two fingers | Pinch zooms (0.25–8 ×) around the point between the fingers, moving them moves the view |
 | Double tap on empty space, **Fit view** | Back to the fitted view |
 | Desktop | Wheel zooms at the cursor; right or middle button drag moves the view |
