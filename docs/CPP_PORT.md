@@ -29,6 +29,7 @@ Found while porting; the C++ version fixes or adds these (the Python versions st
 | 2 | Saturated, near bang-bang control (e.g. `double_fixed_lqr`: Kp up to −647 against 2 N·m) makes runs extremely sensitive to rounding: a switch moves by one controller sample | Saturation indicator: share of time at the actuator limit, with a warning when it is high; graphs mark saturated stretches |
 | 3 | Sensor noise and auto-tune sampling use NumPy's generator; results differ between Python and C++ | One seedable generator in the core, the same on every platform, so a seed reproduces a run on desktop, phone and tablet alike |
 | 4 | Auto-tune runs in processes (Android: limited) | Thread pool on every platform, including iOS |
+| 5 | LQR gains are designed in continuous time. At the 500 Hz controller rate with the actuator lag the tuned gains of `double_cart_lqr`, `double_fixed_lqr` and `triple_cart_lqr` are unstable as a sampled loop: the command flips between the limits at every sample (about 250 flips a second, the actuator at its limit 90–100 % of the time) | Seeding designs the gains for the sampled loop and the actuator lag (`robustLqrGain`): the effort weight is raised until the loop tolerates 1.6 × more gain; a design that is fine stays exactly the continuous LQR. Used by the built-in scenarios, **Seed gains from LQR** and Auto-tune. A warning appears when the command chatters for 2 s |
 
 ## Layout
 
@@ -200,6 +201,28 @@ Tests: `cpp/tests/test_explorer.cpp` and `cpp/app/tests/test_explorer_bridge.cpp
 screenshot (`--screenshot … --explorer angle`). Two-finger gestures are unit-tested only, and
 saving through Android's file dialog has to be checked on a device. A Linux build against the
 distribution's Qt also needs the QML modules for `QtCore` and `QtQuick.Dialogs`.
+
+### Seeding for the sampled loop (improvement 5)
+
+Found on the tablet: near equilibrium the actuator sat at its limit and the command changed direction
+every sample. A real actuator cannot do that. The cause is not the physics: a zero-order hold at 500 Hz
+plus the 2 ms actuator lag make the high-gain loop unstable at the sample rate; the limit turns the
+instability into a constant switching. At 1 kHz the same gains are quiet.
+
+| Scenario | Python / classic gains | Seeded for the sampled loop |
+|---|---|---|
+| double_fixed_lqr | 479 flips/s, saturated 92 %, mean 0.6 of 2 N·m | no flips, 0 % saturated, max push 0.84 N (same) |
+| double_cart_lqr | stable only in continuous time | max push 0.54 N (same) |
+| triple_cart_lqr | 337 flips/s, 17 % saturated just after the start | 0.8 flips/s, 0 %, max push 0.122 N (was 0.124) |
+
+- `sampledGainMargin` (`control/lqr`): discretises the plant with the actuator lag and the hold
+  (`SeedTiming`, from the controller rate and the actuator time constant) and finds how much more gain
+  the loop tolerates. `robustLqrController` raises the effort weight in steps of 1.25 until the margin is
+  at least `kRequiredGainMargin` = 1.6.
+- `scenario()` returns the robust gains; `classicScenario()` the exact Python gains (parity tests).
+- `Simulator::chatterFraction()` (share of controller updates that swing from one limit to the other,
+  about 1 s average) and a warning in the app after 2 s above `kChatterWarning` = 0.15, once per episode.
+- Python is unchanged and still has the chattering gains.
 
 ### Phase 4 contents
 

@@ -3,6 +3,7 @@
 
 #include <numbers>
 
+#include "pendulum/simulation/scenarios.hpp"
 #include "pendulum/control/lqr.hpp"
 #include "pendulum/control/multiloop.hpp"
 #include "pendulum/control/riccati.hpp"
@@ -152,3 +153,59 @@ TEST(Control, ConfigJsonRoundTrip) {
 }
 
 }  // namespace
+
+// ---------------------------------------------------------------- seeding for the sampled loop
+namespace {
+Eigen::VectorXd gainsOf(const ControllerConfig& c, const PlantParams& p) {
+    const Linearization lin = linearize(p);
+    const int n1 = p.nSegments() + 1;
+    const double sigma = c.action == ControlAction::Direct ? 1.0 : -1.0;
+    Eigen::VectorXd K(lin.A.rows());
+    for (const auto& l : c.loops) {
+        const int pos = l.signal == "cart" ? 0 : l.signal[5] - '0';
+        for (std::size_t i = 0; i < lin.kept.size(); ++i) {
+            if (lin.kept[i] == pos) K[static_cast<Eigen::Index>(i)] = -sigma * l.kp;
+            if (lin.kept[i] == pos + n1) K[static_cast<Eigen::Index>(i)] = -sigma * l.kd;
+        }
+    }
+    return K;
+}
+}  // namespace
+
+TEST(RobustSeeding, ContinuousDesignOfHighGainSystemsIsUnstableWhenSampled) {
+    // the Python scenarios' gains are stable in continuous time but not at 500 Hz with the actuator lag
+    for (const char* key : {"double_cart_lqr", "double_fixed_lqr", "triple_cart_lqr"}) {
+        const AppConfig c = classicScenario(key);
+        const auto timing = SeedTiming::of(c.controller, c.plant.actuator);
+        EXPECT_DOUBLE_EQ(sampledGainMargin(linearize(c.plant), gainsOf(c.controller, c.plant), timing), 1.0) << key;
+    }
+}
+
+TEST(RobustSeeding, RobustDesignHasMarginAndKeepsTheTunedPush) {
+    for (const char* key : {"double_cart_lqr", "double_fixed_lqr", "triple_cart_lqr"}) {
+        const AppConfig c = scenario(key);
+        const auto timing = SeedTiming::of(c.controller, c.plant.actuator);
+        EXPECT_GE(sampledGainMargin(linearize(c.plant), gainsOf(c.controller, c.plant), timing), kRequiredGainMargin) << key;
+    }
+}
+
+TEST(RobustSeeding, AFineDesignIsLeftExactlyAsContinuousLqr) {
+    const AppConfig c = classicScenario("single_cart_full");
+    RobustGain report;
+    const auto robust = robustLqrController(c.plant, tunedWeights("single_cart"), &c.controller, &report);
+    const auto plain = lqrController(c.plant, tunedWeights("single_cart"), &c.controller);
+    EXPECT_DOUBLE_EQ(report.effort_scale, 1.0);
+    ASSERT_EQ(robust.loops.size(), plain.loops.size());
+    for (std::size_t i = 0; i < plain.loops.size(); ++i) {
+        EXPECT_DOUBLE_EQ(robust.loops[i].kp, plain.loops[i].kp);
+        EXPECT_DOUBLE_EQ(robust.loops[i].kd, plain.loops[i].kd);
+    }
+}
+
+TEST(RobustSeeding, EffortIsRaisedWhenTheSampledLoopNeedsIt) {
+    const AppConfig c = classicScenario("double_fixed_lqr");
+    RobustGain report;
+    robustLqrController(c.plant, tunedWeights("double_fixed"), &c.controller, &report);
+    EXPECT_GT(report.effort_scale, 1.0);
+    EXPECT_GE(report.margin, kRequiredGainMargin);
+}

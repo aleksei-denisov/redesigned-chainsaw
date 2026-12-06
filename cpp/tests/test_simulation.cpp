@@ -53,7 +53,7 @@ TEST(Scenarios, MatchThePythonScenarios) {
         const std::string key = c.at("scenario");
         keys.push_back(key);
         // LQR gains come from LAPACK on the Python side: equal to ~1e-12.
-        EXPECT_TRUE(sameJson(io::toJson(scenario(key)), c.at("config"), 1e-9)) << key;
+        EXPECT_TRUE(sameJson(io::toJson(classicScenario(key)), c.at("config"), 1e-9)) << key;
     }
     EXPECT_EQ(keys, scenarioKeys());
 }
@@ -134,11 +134,13 @@ TEST(ExperimentReference, MetricsMatch) {
 }
 
 TEST(Simulation, SaturationIsReported) {
-    // double_fixed_lqr drives its 2 N·m motor into the limit (improvement #2).
-    const auto sat = runExperiment(scenario("double_fixed_lqr")).metrics.saturation_pct;
+    // the Python gains of double_fixed_lqr chatter at the controller rate and keep the 2 N·m motor at its
+    // limit (improvement #2); the gains designed for the sampled loop do not
+    const auto sat = runExperiment(classicScenario("double_fixed_lqr")).metrics.saturation_pct;
     const auto calm = runExperiment(scenario("single_cart_full")).metrics.saturation_pct;
     EXPECT_GT(sat, 5.0);
     EXPECT_LT(calm, sat);
+    EXPECT_LT(runExperiment(scenario("double_fixed_lqr")).metrics.saturation_pct, 1.0);
 }
 
 TEST(Simulation, NoiseIsReproducibleAndSeeded) {
@@ -227,3 +229,15 @@ TEST(Simulation, ConfigValidationMessages) {
 }
 
 }  // namespace
+
+TEST(Simulation, ChatteringIsDetectedAndTheRobustDesignDoesNotChatter) {
+    const auto chatter = [](const AppConfig& c) {
+        Simulator sim(c, std::nullopt);
+        sim.advance(8.0);
+        return sim.chatterFraction();
+    };
+    // the Python gains of the pendubot flip between the 2 N·m limits at the controller rate
+    EXPECT_GT(chatter(classicScenario("double_fixed_lqr")), kChatterWarning);
+    EXPECT_LT(chatter(scenario("double_fixed_lqr")), 0.01);
+    EXPECT_LT(chatter(scenario("single_cart_full")), 0.01);
+}

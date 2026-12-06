@@ -84,7 +84,7 @@ protected:
 
 TEST_F(SessionReference, FormsMatchFieldByField) {
     const auto& forms = data->at("forms");
-    const AppConfig base = scenario("single_cart_full");
+    const AppConfig base = classicScenario("single_cart_full");
     PlantForm pf;
     pf.setPlant(base.plant);
     expectSameForm(pf, forms.at("plant"));
@@ -92,7 +92,7 @@ TEST_F(SessionReference, FormsMatchFieldByField) {
     sf.setSimulation(base.simulation);
     expectSameForm(sf, forms.at("simulation"));
     ControllerForm cf;
-    EXPECT_TRUE(cf.setConfig(scenario("double_cart_lqr").controller));
+    EXPECT_TRUE(cf.setConfig(classicScenario("double_cart_lqr").controller));
     expectSameForm(cf, forms.at("controller"));
     ExperimentForm ef;
     expectSameForm(ef, forms.at("experiment"));
@@ -100,7 +100,7 @@ TEST_F(SessionReference, FormsMatchFieldByField) {
 
 TEST_F(SessionReference, ScriptedSessionMatchesStepByStep) {
     const reference::Tolerance tol(*data);
-    Session s(scenario("single_cart_full"));
+    Session s(classicScenario("single_cart_full"));
     std::unique_ptr<Simulator> sim = std::make_unique<Simulator>(s.config, std::nullopt);
     PlantForm pf;
     ControllerForm cf;
@@ -170,7 +170,7 @@ TEST_F(SessionReference, ScriptedSessionMatchesStepByStep) {
     record("restore_gains", s.restoreGains().second);
     bool incompatible = false;
     try {
-        s.useRunGains(scenario("double_cart_lqr"));
+        s.useRunGains(classicScenario("double_cart_lqr"));
     } catch (const IncompatibleRun&) {
         incompatible = true;
     }
@@ -181,7 +181,7 @@ TEST_F(SessionReference, ScriptedSessionMatchesStepByStep) {
     }
     record("simulation seed=7.6", s.changeSimulation(sf.set("seed", 7.6)));
     record("simulation dt=0.5ms", s.changeSimulation(sf.set("dt", 0.5)));
-    record("use_run_gains single_cart_pid", s.useRunGains(scenario("single_cart_pid")).second);
+    record("use_run_gains single_cart_pid", s.useRunGains(classicScenario("single_cart_pid")).second);
     record("reset_integrators", {op::ResetIntegrators{}});
     EXPECT_EQ(k, steps.size());
 }
@@ -213,7 +213,7 @@ TEST_F(SessionReference, TextsMatch) {
         EXPECT_EQ(json(texts::fmtDuration(v)), d[1]);
     }
     for (const auto& [key, text] : t.at("gains").items()) {
-        const auto c = scenario(key).controller;
+        const auto c = classicScenario(key).controller;
         EXPECT_EQ(json(texts::gainsText(&c)), text) << key;
     }
     const auto run = runExperiment(io::appConfigFromJson(data->at("run_config")), "run");
@@ -243,8 +243,8 @@ TEST_F(SessionReference, RulesMatch) {
     for (const auto& c : r.at("drag")) EXPECT_DOUBLE_EQ(dragForce(c[0], c[1]), c[2].get<double>());
     for (const auto& c : r.at("point_drag")) EXPECT_DOUBLE_EQ(pointDragForce(c[0], c[1]), c[2].get<double>());
     for (const auto& c : r.at("single_step")) EXPECT_EQ(singleStepCount(c[0], c[1]), c[2].get<int>());
-    EXPECT_EQ(loopLabels(scenario("triple_cart_lqr").controller), r.at("labels").get<std::vector<std::string>>());
-    EXPECT_DOUBLE_EQ(outputLimit(scenario("windup_demo")), r.at("output_limit").get<double>());
+    EXPECT_EQ(loopLabels(classicScenario("triple_cart_lqr").controller), r.at("labels").get<std::vector<std::string>>());
+    EXPECT_DOUBLE_EQ(outputLimit(classicScenario("windup_demo")), r.at("output_limit").get<double>());
 }
 
 TEST(Session, HistoryUndoRedo) {
@@ -264,7 +264,7 @@ TEST(Session, HistoryUndoRedo) {
 }
 
 TEST(Session, ExperimentWorkerRunsAndCancels) {
-    ExperimentWorker w(scenario("single_fixed_pid"), "bg");
+    ExperimentWorker w(classicScenario("single_fixed_pid"), "bg");
     w.start();
     w.wait();
     ASSERT_TRUE(w.done());
@@ -279,7 +279,7 @@ TEST(Session, ExperimentWorkerRunsAndCancels) {
 TEST(Session, TuneWorkerReportsProgressAndResult) {
     TuningSettings s = TuningSettings::preset("quick");
     s.workers = 2;
-    TuneWorker w(scenario("single_cart_full"), s, TuneOptions{});
+    TuneWorker w(classicScenario("single_cart_full"), s, TuneOptions{});
     w.start();
     int snapshots = 0;
     while (!w.done()) {
@@ -291,14 +291,14 @@ TEST(Session, TuneWorkerReportsProgressAndResult) {
     EXPECT_GT(w.outcome->first.max_push, 0.0);
     EXPECT_TRUE(w.outcome->second.has_value());  // before / after preview
     EXPECT_GE(snapshots, 1);
-    TuneWorker cal(scenario("single_cart_full"), s, TuneOptions{}, true);
+    TuneWorker cal(classicScenario("single_cart_full"), s, TuneOptions{}, true);
     cal.start();
     cal.wait();
     EXPECT_TRUE(cal.calibration && *cal.calibration > 0.0);
 }
 
 TEST(Session, StructureChangeKeepsLoopsAndClearsGainsOnNewBase) {
-    Session s(scenario("single_cart_full"));
+    Session s(classicScenario("single_cart_full"));
     PlantParams p = s.config.plant;
     p.base_type = BaseType::Fixed;
     const auto ch = s.changePlant(p, true);

@@ -195,3 +195,26 @@ TEST_F(ExplorerTest, ThirtyMinuteRecording) {
     std::printf("30 min recording: open %.1f ms, draw everything %.2f ms, draw zoomed %.2f ms\n", open_ms, all_ms,
                 explorer->lastMs());
 }
+
+// A controller that flips between the actuator limits at the sample rate gets a warning, once.
+TEST(ChatterWarning, ShownForTheContinuousDesignOnly) {
+    qapp();
+    QCoreApplication::setOrganizationName("adenisov-tests");
+    const auto run = [](const pendulum::AppConfig& cfg) {
+        SimulationBridge sim(cfg);
+        int chatter = 0;
+        QObject::connect(&sim, &SimulationBridge::message, [&](const QString& kind, const QString& text) {
+            if (kind == "warning" && text.contains("controller rate")) ++chatter;
+        });
+        sim.setSpeed(8.0);
+        sim.setRunning(true);
+        for (int i = 0; i < 400; ++i) {  // about 2 s of wall time = 16 s of simulated time at 8x
+            QThread::msleep(5);
+            sim.advance();
+            QCoreApplication::processEvents();
+        }
+        return chatter;
+    };
+    EXPECT_EQ(run(pendulum::classicScenario("double_fixed_lqr")), 1);
+    EXPECT_EQ(run(pendulum::scenario("double_fixed_lqr")), 0);
+}

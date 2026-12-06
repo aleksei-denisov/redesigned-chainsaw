@@ -44,6 +44,8 @@ void Simulator::reset() {
     next_record_ = 0.0;
     saturated_steps_ = 0;
     saturated_now_ = false;
+    chatter_ = 0.0;
+    prev_demand_ = 0.0;
     telemetry_.clear();
     telemetry_.loop_names.clear();
     for (const auto& l : config_.controller.loops) telemetry_.loop_names.push_back(l.name);
@@ -116,6 +118,13 @@ void Simulator::step() {
         Vec q, qd;
         measure(q, qd);
         last_control_ = controller_.step(time_, q, qd);
+        if (last_control_.updated && config_.controller.enabled) {
+            // a flip: the command swings from one end of the actuator's range to the other
+            const double demand = last_control_.command, limit = 0.95 * config_.plant.actuator.max_output;
+            const bool flip = std::abs(demand) >= limit && std::abs(prev_demand_) >= limit && demand * prev_demand_ < 0;
+            chatter_ += ((flip ? 1.0 : 0.0) - chatter_) / std::max(config_.controller.frequency_hz, 1.0);
+            prev_demand_ = demand;
+        }
     }
     const double command = last_control_.command + manual_force;
     applied_ = actuator_.step(command, dt);

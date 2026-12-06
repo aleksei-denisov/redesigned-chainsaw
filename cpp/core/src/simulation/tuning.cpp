@@ -253,7 +253,7 @@ TuneOptions optionsFromJson(const nlohmann::json& in, const std::vector<std::str
 
 // ------------------------------------------------------------------- work units
 ControllerConfig fullController(const AppConfig& cfg, const LQRWeights& weights, const std::vector<double>* ki_ratios) {
-    ControllerConfig ctrl = lqrController(cfg.plant, weights, &cfg.controller);
+    ControllerConfig ctrl = robustLqrController(cfg.plant, weights, &cfg.controller);
     const double limit = cfg.plant.actuator.max_output;
     ctrl.enabled = true;
     ctrl.output_min = -limit;

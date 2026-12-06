@@ -16,6 +16,8 @@ namespace pendulum {
 
 /// |state| beyond this (or a non-finite state) counts as numerical divergence.
 inline constexpr double kDivergenceLimit = 1e4;
+/// chatterFraction() above this: the command flips at the controller rate.
+inline constexpr double kChatterWarning = 0.15;
 
 class SimulationDiverged : public std::runtime_error {
 public:
@@ -67,6 +69,10 @@ public:
     /// limit or the controller clipped its output.
     double saturationFraction() const { return steps_ ? static_cast<double>(saturated_steps_) / steps_ : 0.0; }
     bool saturatedNow() const { return saturated_now_; }
+    /// Share (0 … 1, averaged over about a second) of the controller's updates in which the command
+    /// jumped from one end of the actuator's range to the other: "chattering" at the sample rate,
+    /// which no real actuator can follow. Above kChatterWarning it is worth a warning.
+    double chatterFraction() const { return chatter_; }
 
 private:
     void measure(Vec& q, Vec& qd);
@@ -90,6 +96,8 @@ private:
     double next_record_ = 0.0;
     long saturated_steps_ = 0;
     bool saturated_now_ = false;
+    double chatter_ = 0.0;
+    double prev_demand_ = 0.0;
 };
 
 }  // namespace pendulum

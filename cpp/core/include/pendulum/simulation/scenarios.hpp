@@ -13,6 +13,9 @@ const std::vector<std::string>& scenarioKeys();
 inline const char* kDefaultScenario = "single_cart_full";
 /// Fresh, validated configuration; throws std::out_of_range for an unknown key.
 AppConfig scenario(const std::string& key);
+/// The same with the exact gains of the Python scenarios (continuous-time LQR, which chatters at the
+/// controller rate for the high-gain systems); `scenario()` designs them for the sampled loop.
+AppConfig classicScenario(const std::string& key);
 /// LQR weights found by the robust auto-tuner for the built-in systems.
 LQRWeights tunedWeights(const std::string& system);  ///< single_cart, double_cart, double_fixed, triple_cart
 

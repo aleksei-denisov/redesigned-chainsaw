@@ -80,7 +80,7 @@ std::vector<Operation> Session::changeController(const ControllerConfig& control
 
 std::pair<ControllerConfig, std::vector<Operation>> Session::seedLqr(const LQRWeights& weights,
                                                                      const ControllerConfig* base) {
-    const ControllerConfig ctrl = lqrController(config.plant, weights, base ? base : &config.controller);
+    const ControllerConfig ctrl = robustLqrController(config.plant, weights, base ? base : &config.controller);
     return {ctrl, changeController(ctrl)};
 }
 

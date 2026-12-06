@@ -87,6 +87,13 @@ AppConfig make(const char* name, const char* description, PlantParams plant, Con
 
 DisturbanceSettings pulse(double t, double f) { return {true, t, f, 0.1}; }
 
+/// Designed for the sampled loop (no chattering at the controller rate) unless the exact Python
+/// gains were asked for (classicScenario, used by the parity tests).
+thread_local bool g_classic = false;
+ControllerConfig seeded(const PlantParams& p, const LQRWeights& w) {
+    return g_classic ? lqrController(p, w) : robustLqrController(p, w);
+}
+
 const std::map<std::string, std::function<AppConfig()>>& registry() {
     static const std::map<std::string, std::function<AppConfig()>> r = {
         {"single_cart_pid", [] {
@@ -105,7 +112,7 @@ const std::map<std::string, std::function<AppConfig()>>& registry() {
                          "Angle loop plus a cart-position loop, robust gains from the auto-tuner (recovers from "
                          "≈5 N tip pushes). Note the negative-looking behaviour of the cart loop: to return to the "
                          "centre the cart first moves away (non-minimum-phase).",
-                         p, lqrController(p, tunedWeights("single_cart")), 2.5, 12.0, pulse(4.0, 2.5));
+                         p, seeded(p, tunedWeights("single_cart")), 2.5, 12.0, pulse(4.0, 2.5));
          }},
         {"single_fixed_pid", [] {
              return make("Single pendulum, base motor – PID",
@@ -129,14 +136,14 @@ const std::map<std::string, std::function<AppConfig()>>& registry() {
              return make("Double pendulum on cart – multi-loop (LQR seeded)",
                          "Two segments balanced by three parallel loops (cart, θ1, θ2). Robust auto-tuned gains: "
                          "recovers from tip pushes up to ≈0.5 N (0.1 s).",
-                         p, lqrController(p, tunedWeights("double_cart")), 0.25, 8.0, pulse(4.0, 0.25));
+                         p, seeded(p, tunedWeights("double_cart")), 0.25, 8.0, pulse(4.0, 0.25));
          }},
         {"double_fixed_lqr", [] {
              auto p = fixedPlant(2, {5.0, -3.0});
              return make("Double pendulum, base motor (pendubot) – LQR seeded",
                          "Underactuated: only the lower joint has a motor, yet both segments are balanced through "
                          "dynamic coupling.",
-                         p, lqrController(p, tunedWeights("double_fixed")), 0.4, 6.0);
+                         p, seeded(p, tunedWeights("double_fixed")), 0.4, 6.0);
          }},
         {"triple_cart_lqr", [] {
              auto p = cartPlant(3, {2.0, -1.0, 1.0}, 60.0);
@@ -144,7 +151,7 @@ const std::map<std::string, std::function<AppConfig()>>& registry() {
                          "Three segments on a cart. Needs fast, coordinated feedback from all loops; small gain "
                          "changes quickly destabilise it. Robust auto-tuned gains recover from tip pushes up to "
                          "≈0.12 N (0.1 s) – this system is inherently fragile.",
-                         p, lqrController(p, tunedWeights("triple_cart")), 0.06, 8.0);
+                         p, seeded(p, tunedWeights("triple_cart")), 0.06, 8.0);
          }},
         {"double_free_swing", [] {
              auto p = fixedPlant(2, {120.0, -30.0}, 2.0, 0.0);
@@ -186,6 +193,18 @@ LQRWeights tunedWeights(const std::string& system) {
         {"triple_cart", {1.22, 1.95, 25.0, 83.7, 0.000115}},
     };
     return w.at(system);
+}
+
+AppConfig classicScenario(const std::string& key) {
+    g_classic = true;
+    try {
+        AppConfig c = scenario(key);
+        g_classic = false;
+        return c;
+    } catch (...) {
+        g_classic = false;
+        throw;
+    }
 }
 
 AppConfig scenario(const std::string& key) {

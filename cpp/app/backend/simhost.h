@@ -71,7 +71,7 @@ struct HostStats {
     double physics_ms = 0;
 };
 
-enum class MessageKind { Diverged = 1, Rejected = 2 };
+enum class MessageKind { Diverged = 1, Rejected = 2, Chatter = 3 };
 
 class SimHost {
 public:

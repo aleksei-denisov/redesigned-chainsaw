@@ -34,8 +34,31 @@ struct SimHost::Loop {
     std::optional<std::pair<MessageKind, std::string>> message;
     std::uint64_t copied = 0;  // telemetry rows of this epoch already published
     long published_epoch = -1;
+    double chatter_since = -1.0;  // simulation time the command started flipping at the sample rate
+    bool chatter_warned = false;
+
+    /// One warning per episode: after 2 s of chattering, and again only once it has calmed down.
+    void watchChatter() {
+        const double f = sim->chatterFraction(), t = sim->time();
+        if (f > kChatterWarning) {
+            if (chatter_since < 0 || t < chatter_since) chatter_since = t;
+            if (!chatter_warned && t - chatter_since > 2.0) {
+                chatter_warned = true;
+                message = std::make_pair(MessageKind::Chatter,
+                                         std::string("The command flips between the actuator limits at the controller rate "
+                                                     "and the actuator is almost always at its limit. A real actuator cannot "
+                                                     "follow that. Lower the gains, or use \"Seed gains from LQR\" on the "
+                                                     "Controller screen: it designs gains for this controller rate."));
+            }
+        } else if (f < 0.03) {
+            chatter_since = -1.0;
+            chatter_warned = false;
+        }
+    }
 
     void jumped() {
+        chatter_since = -1.0;
+        chatter_warned = false;
         ++epoch;
         stepper.resetClock();
     }
@@ -117,6 +140,7 @@ struct SimHost::Loop {
         } catch (const SimulationDiverged& e) {
             diverged(e.what());
         }
+        watchChatter();
         busy_s += monotonic() - started;
         const long done = sim->steps() - before;
         steps_total += done;
