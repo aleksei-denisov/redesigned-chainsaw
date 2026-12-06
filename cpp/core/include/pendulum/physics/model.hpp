@@ -25,8 +25,16 @@ struct Kinematics {
     const Eigen::Vector2d& tip() const { return joints[n]; }
 };
 
-/// Per-angle Σ F·a_j of pushes acting below the tip (see pushArms); empty = push at the tip.
-using PushArms = std::optional<std::array<double, kMaxSegments>>;
+/// Pushes at points of the pendulum, per angle j: Σ Fx·a_j (horizontal forces) and Σ Fy·a_j (vertical
+/// forces, up positive), a_j from pushArms. A point at (x, y) = (cart + Σ a_j sin θj, Σ a_j cos θj) gives
+/// Q_j = Fx·a_j·cos θj − Fy·a_j·sin θj; the cart takes Fx only (the rail carries Fy).
+struct PushLoad {
+    std::array<double, kMaxSegments> horizontal{};
+    std::array<double, kMaxSegments> vertical{};
+    bool has_vertical = false;  ///< false: the vertical terms are skipped (bit-identical to the Python model)
+};
+/// Empty = a horizontal push at the tip (tip_force).
+using PushArms = std::optional<PushLoad>;
 
 class MultiLinkPendulum {
 public:

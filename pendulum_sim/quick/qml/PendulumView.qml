@@ -6,10 +6,16 @@ import Instrument 1.0
 // (sim.cartX, sim.th1..3); place() turns them into item positions and rotations, and
 // the scene graph renders them without calling Python.
 // Touch: a drag that starts on the pendulum pulls that point towards the finger (same
-// force law as the Widgets app's tip drag, at the grabbed point; a drag that starts
-// away from it pulls the tip); a tap on the pendulum pushes that point away from the
-// finger with the push force (Settings / dock). The physics applies the force exactly
-// at that point (quick-core-v2: MultiLinkPendulum.push_arms).
+// force law as the Widgets app's tip drag, at the grabbed point); a tap on the pendulum
+// pushes that point away from the finger with the push force (Settings / dock). The
+// physics applies the force exactly at that point (quick-core-v2: MultiLinkPendulum.push_arms).
+// A drag that starts away from the pendulum is a rubber band (C++ app, sim.punchAt): on
+// release a weight flies from the finger through the touch-down point and punches the
+// first point of the pendulum it meets, with the push force along its flight; without
+// sim.punchAt (Python app) it pulls the tip as before.
+// View: two fingers pinch to zoom and drag to move it, a double tap on empty space fits
+// it again (also the Fit view button); on the desktop the wheel zooms and the right or
+// middle mouse button moves it.
 // Geometry follows the Widgets view: cart 0.30 × 0.12 m, rail 0.17 m below the pivot,
 // wheels 0.09 m either side, camera centred 42 % of the pendulum length above the pivot.
 Item {
@@ -23,8 +29,24 @@ Item {
             s += lens[i]
         return Math.max(s, 0.1)
     }
-    property real pxPerM: Math.max(20, Math.min(0.42 * height / total, 0.45 * width / total))
-    property real originY: height / 2 + 0.42 * total * pxPerM
+    // camera: zoom around and move the fitted view (1, 0, 0 = fitted)
+    property real zoom: 1
+    property real panX: 0
+    property real panY: 0
+    readonly property bool fitted: zoom === 1 && panX === 0 && panY === 0
+    function fit() { zoom = 1; panX = 0; panY = 0 }
+    property real fitPxPerM: Math.max(20, Math.min(0.42 * height / total, 0.45 * width / total))
+    property real pxPerM: fitPxPerM * zoom
+    property real centerX: width / 2 + panX            // pixel x of world x = 0
+    property real originY: height / 2 + 0.42 * total * pxPerM + panY
+    // keep the world point under (px, py) while the zoom becomes z, and move it to (qx, qy)
+    function zoomAt(px, py, z, qx, qy) {
+        var wx = (px - centerX) / pxPerM, wy = (py - originY) / pxPerM
+        zoom = Math.max(0.25, Math.min(8, z))
+        panX = qx - wx * pxPerM - width / 2
+        panY = qy - wy * pxPerM - height / 2 - 0.42 * total * pxPerM
+    }
+    readonly property bool canPunch: typeof sim.punchAt === "function"
     property real linkW: 10
     readonly property var linkColors: Theme.segments
     property real tipX: width / 2
@@ -59,20 +81,24 @@ Item {
                  y: jointY[segment] + ratio * (jointY[segment + 1] - jointY[segment]) }
     }
 
-    // grid: a line every 0.25 m, centre line stronger
+    // grid: a line every 0.25 m (1 m when zoomed far out), the line through x = 0 stronger
+    readonly property real gridStep: (0.25 * pxPerM >= 12 ? 0.25 : 1.0) * pxPerM
+    readonly property int gridFirstX: Math.floor(-centerX / gridStep)
+    readonly property int gridFirstY: Math.floor(-originY / gridStep)
     Repeater {
-        model: 41
+        model: Math.min(400, Math.ceil(view.width / view.gridStep) + 2)
         Rectangle {
-            x: Math.round(view.width / 2 + (index - 20) * 0.25 * view.pxPerM)
+            readonly property int k: view.gridFirstX + index
+            x: Math.round(view.centerX + k * view.gridStep)
             width: 1
             height: view.height
-            color: index === 20 ? Theme.gridCenter : Theme.grid
+            color: k === 0 ? Theme.gridCenter : Theme.grid
         }
     }
     Repeater {
-        model: 31
+        model: Math.min(400, Math.ceil(view.height / view.gridStep) + 2)
         Rectangle {
-            y: Math.round(view.originY - (index - 10) * 0.25 * view.pxPerM)
+            y: Math.round(view.originY + (view.gridFirstY + index) * view.gridStep)
             width: view.width
             height: 1
             color: Theme.grid
@@ -85,7 +111,7 @@ Item {
         visible: sim.hasCart
         width: (sim.trackLength + 0.30) * view.pxPerM
         height: 3
-        x: view.width / 2 - width / 2
+        x: view.centerX - width / 2
         y: view.originY + 0.17 * view.pxPerM - 1.5
         color: Theme.track
     }
@@ -109,8 +135,8 @@ Item {
         lineWidth: 1.6
         active: parent.trailActive && trail.mode !== "off"
     }
-    readonly property var trailMapping: [pxPerM, width / 2, originY]
-    onTrailMappingChanged: trail.setMapping(pxPerM, width / 2, originY)
+    readonly property var trailMapping: [pxPerM, centerX, originY]
+    onTrailMappingChanged: trail.setMapping(pxPerM, centerX, originY)
 
     Item {
         id: cart
@@ -170,7 +196,7 @@ Item {
 
     function place() {
         var s = pxPerM
-        var cx = width / 2 + sim.cartX * s
+        var cx = centerX + sim.cartX * s
         cart.x = cx - cart.width / 2
         var th = [sim.th1, sim.th2, sim.th3]
         var jx = cx
@@ -204,10 +230,14 @@ Item {
         tipX = jx
     }
 
+    // ---- one finger: pull a point of the pendulum, or stretch the rubber band
     DragHandler {
         id: drag
         target: null
         dragThreshold: 10
+        maximumPointCount: 1
+        acceptedButtons: Qt.LeftButton
+        property bool band: false                   // a rubber band (started away from the pendulum)
         property int segment: -1                    // the grabbed point (-1: the tip)
         property real ratio: 1
         property real pointX: 0
@@ -216,14 +246,19 @@ Item {
             if (active) {
                 var g = view.nearest(centroid.pressPosition.x, centroid.pressPosition.y)
                 var onIt = g.distance <= view.grabRadius
+                band = !onIt && view.canPunch
                 segment = onIt ? g.segment : -1
                 ratio = onIt ? g.ratio : 1
+            } else if (band) {
+                band = false
+                shot.launch(centroid.pressPosition.x, centroid.pressPosition.y,
+                            centroid.position.x, centroid.position.y)
             } else {
                 sim.endDrag()
             }
         }
         onCentroidChanged: {
-            if (!active)
+            if (!active || band)
                 return
             var p = view.pointAt(segment, ratio)
             pointX = p.x
@@ -232,7 +267,7 @@ Item {
         }
     }
     Rectangle {                                   // the finger's pull, while dragging
-        visible: drag.active
+        visible: drag.active && !drag.band
         x: Math.min(drag.centroid.position.x, drag.pointX)
         width: Math.abs(drag.centroid.position.x - drag.pointX)
         y: drag.pointY - 1
@@ -241,7 +276,7 @@ Item {
         opacity: 0.7
     }
     Rectangle {                                   // the grabbed point
-        visible: drag.active
+        visible: drag.active && !drag.band
         x: drag.pointX - width / 2
         y: drag.pointY - height / 2
         width: 16; height: 16; radius: 8
@@ -249,12 +284,217 @@ Item {
         border.color: Theme.angle
         border.width: 2
     }
-    TapHandler {                                  // tap on the pendulum: push that point away from the finger
+
+    // a straight line from (x1, y1) to (x2, y2) as a rotated rectangle
+    component Line: Rectangle {
+        property real x1: 0
+        property real y1: 0
+        property real x2: 0
+        property real y2: 0
+        property real thickness: 2
+        x: x1
+        y: y1 - thickness / 2
+        width: Math.hypot(x2 - x1, y2 - y1)
+        height: thickness
+        radius: thickness / 2
+        transformOrigin: Item.Left
+        rotation: Math.atan2(y2 - y1, x2 - x1) * 57.29577951308232
+        antialiasing: true
+    }
+
+    // ---- the rubber band while it is stretched: anchor, band, weight and where it will fly
+    Item {
+        id: bandView
+        anchors.fill: parent
+        visible: drag.active && drag.band
+        readonly property real ax: drag.centroid.pressPosition.x
+        readonly property real ay: drag.centroid.pressPosition.y
+        readonly property real fx: drag.centroid.position.x
+        readonly property real fy: drag.centroid.position.y
+        readonly property real len: Math.max(1, Math.hypot(ax - fx, ay - fy))
+        Line {                                    // the aim: on from the anchor, away from the finger
+            x1: bandView.ax; y1: bandView.ay
+            x2: bandView.ax + (bandView.ax - bandView.fx) / bandView.len * 2000
+            y2: bandView.ay + (bandView.ay - bandView.fy) / bandView.len * 2000
+            thickness: 1.5
+            color: Theme.angle
+            opacity: 0.35
+        }
+        Line {                                    // the band
+            x1: bandView.ax; y1: bandView.ay; x2: bandView.fx; y2: bandView.fy
+            thickness: Math.max(1.5, 5 - bandView.len / 80)
+            color: Theme.angle
+            opacity: 0.85
+        }
+        Rectangle {                               // the anchor
+            x: bandView.ax - 7; y: bandView.ay - 7
+            width: 14; height: 14; radius: 7
+            color: "transparent"
+            border.color: Theme.angle
+            border.width: 2
+        }
+        Rectangle {                               // the weight
+            x: bandView.fx - shot.r; y: bandView.fy - shot.r
+            width: 2 * shot.r; height: 2 * shot.r; radius: shot.r
+            color: Theme.angle
+            antialiasing: true
+        }
+    }
+
+    // ---- the weight in flight: it moves on a straight line and punches the first point it meets
+    Item {
+        id: shot
+        anchors.fill: parent
+        readonly property real r: 9
+        property real sx: 0                      // start
+        property real sy: 0
+        property real dx: 1                      // unit direction
+        property real dy: 0
+        property real dist: 0                    // length of the flight
+        property real progress: 0                // 0 … 1 along it
+        property real lastX: 0
+        property real lastY: 0
+        property bool flying: false
+        readonly property real px: sx + dx * dist * progress
+        readonly property real py: sy + dy * dist * progress
+
+        function launch(ax, ay, fx, fy) {
+            var len = Math.hypot(ax - fx, ay - fy)
+            if (len < 20)
+                return                           // barely stretched: nothing happens
+            dx = (ax - fx) / len
+            dy = (ay - fy) / len
+            sx = fx
+            sy = fy
+            dist = 2.5 * Math.hypot(view.width, view.height)
+            var speed = Math.max(900, Math.min(3200, 7 * len))   // px/s: a longer pull flies faster
+            flight.duration = 1000 * dist / speed
+            lastX = sx
+            lastY = sy
+            progress = 0
+            flying = true
+            flight.restart()
+        }
+        // the first crossing of the step (lastX, lastY) → (px, py) with the pendulum, as {segment, ratio, x, y}
+        function hit() {
+            var n = view.jointX.length - 1
+            var best = null, bestU = 2
+            var ex = px - lastX, ey = py - lastY
+            for (var i = 0; i < n; ++i) {
+                var ax = view.jointX[i], ay = view.jointY[i]
+                var bx = view.jointX[i + 1] - ax, by = view.jointY[i + 1] - ay
+                var den = ex * by - ey * bx
+                if (Math.abs(den) > 1e-9) {      // proper crossing of the two segments
+                    var u = ((ax - lastX) * by - (ay - lastY) * bx) / den   // along the step
+                    var t = ((ax - lastX) * ey - (ay - lastY) * ex) / den   // along the link
+                    if (u >= 0 && u <= 1 && t >= 0 && t <= 1 && u < bestU) {
+                        bestU = u
+                        best = { segment: i, ratio: t, x: ax + t * bx, y: ay + t * by }
+                    }
+                }
+            }
+            if (best)
+                return best
+            var g = view.nearest(px, py)          // a glancing touch: the weight's radius reaches it
+            return g.distance <= r + view.linkW / 2 ? g : null
+        }
+        onProgressChanged: {
+            if (!flying)
+                return
+            var h = hit()
+            if (h) {
+                flying = false
+                flight.stop()
+                sim.punchAt(dx, dy, h.segment, h.ratio)
+                burst.show(h.x, h.y, Math.atan2(dy, dx))
+            } else if (px < -50 || py < -50 || px > view.width + 50 || py > view.height + 50) {
+                flying = false                   // missed: gone off the screen
+                flight.stop()
+            }
+            lastX = px
+            lastY = py
+        }
+        NumberAnimation {
+            id: flight
+            target: shot
+            property: "progress"
+            from: 0
+            to: 1
+            easing.type: Easing.Linear
+            onFinished: shot.flying = false
+        }
+        Line {                                    // the trajectory behind the weight
+            visible: shot.flying
+            x1: shot.sx; y1: shot.sy; x2: shot.px; y2: shot.py
+            thickness: 2
+            color: Theme.angle
+            opacity: 0.4
+        }
+        Rectangle {
+            visible: shot.flying
+            x: shot.px - shot.r; y: shot.py - shot.r
+            width: 2 * shot.r; height: 2 * shot.r; radius: shot.r
+            color: Theme.angle
+            antialiasing: true
+        }
+    }
+
+    // ---- the punch: a burst at the point that was hit, opening and fading
+    Canvas {
+        id: burst
+        width: 64; height: 64
+        opacity: 0
+        property real angle: 0
+        function show(x0, y0, a) {
+            x = x0 - width / 2
+            y = y0 - height / 2
+            angle = a
+            requestPaint()
+            burstAnim.restart()
+        }
+        onPaint: {
+            var c = getContext("2d")
+            c.reset()
+            c.translate(width / 2, height / 2)
+            c.rotate(angle)
+            c.beginPath()
+            var spikes = 9
+            for (var i = 0; i < 2 * spikes; ++i) {
+                var rad = (i % 2 === 0) ? 30 : 12
+                var t = Math.PI * i / spikes
+                c.lineTo(rad * Math.cos(t), rad * Math.sin(t))
+            }
+            c.closePath()
+            c.fillStyle = Theme.angle
+            c.globalAlpha = 0.85
+            c.fill()
+            c.globalAlpha = 1
+            c.lineWidth = 2
+            c.strokeStyle = Theme.text
+            c.stroke()
+        }
+        ParallelAnimation {
+            id: burstAnim
+            NumberAnimation { target: burst; property: "scale"; from: 0.3; to: 1.2; duration: 350; easing.type: Easing.OutBack }
+            SequentialAnimation {
+                NumberAnimation { target: burst; property: "opacity"; to: 1; duration: 60 }
+                PauseAnimation { duration: 200 }
+                NumberAnimation { target: burst; property: "opacity"; to: 0; duration: 400 }
+            }
+        }
+    }
+
+    // ---- taps: push a point of the pendulum; a double tap on empty space fits the view
+    TapHandler {
+        acceptedButtons: Qt.LeftButton
         onTapped: (point) => {
             var p = point.position
             var g = view.nearest(p.x, p.y)
-            if (g.distance > view.grabRadius)
+            if (g.distance > view.grabRadius) {
+                if (tapCount === 2)
+                    view.fit()
                 return
+            }
             sim.pushAt(g.x >= p.x ? 1 : -1, g.segment, g.ratio)
             tapMark.x = g.x - tapMark.width / 2
             tapMark.y = g.y - tapMark.height / 2
@@ -272,10 +512,85 @@ Item {
         NumberAnimation on opacity { id: tapFade; running: false; to: 0; duration: 500 }
     }
 
+    // ---- two fingers: zoom and move the view (the point between the fingers stays under them)
+    PinchHandler {
+        id: pinch
+        target: null
+        minimumPointCount: 2
+        maximumPointCount: 2
+        property real lastScale: 1
+        property real lastX: 0
+        property real lastY: 0
+        onActiveChanged: {
+            if (active) {
+                lastScale = activeScale
+                lastX = centroid.position.x
+                lastY = centroid.position.y
+            }
+        }
+        onActiveScaleChanged: follow()
+        onCentroidChanged: follow()
+        function follow() {
+            if (!active)
+                return
+            var x = centroid.position.x, y = centroid.position.y
+            view.zoomAt(lastX, lastY, view.zoom * activeScale / lastScale, x, y)
+            lastScale = activeScale
+            lastX = x
+            lastY = y
+        }
+    }
+    // desktop: wheel zooms at the cursor, right or middle mouse button moves the view
+    WheelHandler {
+        target: null
+        onWheel: (event) => {
+            var z = view.zoom * Math.pow(1.0015, event.angleDelta.y)
+            view.zoomAt(point.position.x, point.position.y, z, point.position.x, point.position.y)
+        }
+    }
+    DragHandler {
+        target: null
+        acceptedButtons: Qt.RightButton | Qt.MiddleButton
+        property real lastX: 0
+        property real lastY: 0
+        onActiveChanged: if (active) { lastX = centroid.position.x; lastY = centroid.position.y }
+        onCentroidChanged: {
+            if (!active)
+                return
+            view.panX += centroid.position.x - lastX
+            view.panY += centroid.position.y - lastY
+            lastX = centroid.position.x
+            lastY = centroid.position.y
+        }
+    }
+    Rectangle {                                   // back to the fitted view
+        visible: !view.fitted
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        anchors.margins: 40
+        width: fitText.implicitWidth + 24
+        height: 34
+        radius: 10
+        color: Theme.surface
+        border.color: Theme.border
+        opacity: 0.92
+        Text {
+            id: fitText
+            anchors.centerIn: parent
+            text: "Fit view"
+            color: Theme.text
+            font.pixelSize: 14
+        }
+        TapHandler { onTapped: view.fit() }
+    }
+
     Connections {
         target: sim
         function onFrame() { view.place() }
     }
+    onZoomChanged: place()
+    onPanXChanged: place()
+    onPanYChanged: place()
     onWidthChanged: place()
     onLensChanged: Qt.callLater(place)
     onHeightChanged: place()

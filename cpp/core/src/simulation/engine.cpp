@@ -73,7 +73,12 @@ void Simulator::applyDisturbance(double force, double duration, std::optional<do
                                  double ratio) {
     const double t0 = start.value_or(time_);
     if (segment >= model_.n() || (segment == model_.n() - 1 && ratio >= 1.0)) segment = -1;  // the tip
-    disturbances_.push_back({t0, t0 + duration, force, segment, ratio});
+    disturbances_.push_back({t0, t0 + duration, force, 0.0, segment, ratio});
+}
+
+void Simulator::applyPunch(double fx, double fy, double duration, int segment, double ratio) {
+    if (segment >= model_.n() || (segment == model_.n() - 1 && ratio >= 1.0)) segment = -1;
+    disturbances_.push_back({time_, time_ + duration, fx, fy, segment, ratio});
 }
 
 void Simulator::measure(Vec& q, Vec& qd) {
@@ -96,16 +101,20 @@ double Simulator::tipForceNow() {
     for (const auto& d : disturbances_)
         if (d.start <= time_ && time_ < d.end) {
             force += d.force;
-            below_tip = below_tip || !d.atTip();
+            below_tip = below_tip || !d.atTip() || d.vertical != 0.0;
         }
     if (below_tip) {
-        std::array<double, kMaxSegments> arms{};
+        PushLoad load;
         for (const auto& d : disturbances_)
             if (d.start <= time_ && time_ < d.end) {
                 const auto a = model_.pushArms(d.segment, d.ratio);
-                for (int j = 0; j < model_.n(); ++j) arms[j] += d.force * a[j];
+                for (int j = 0; j < model_.n(); ++j) {
+                    load.horizontal[j] += d.force * a[j];
+                    load.vertical[j] += d.vertical * a[j];
+                }
+                load.has_vertical = load.has_vertical || d.vertical != 0.0;
             }
-        push_arms_ = arms;
+        push_arms_ = load;
     }
     std::erase_if(disturbances_, [&](const Disturbance& d) { return !(d.end > time_); });
     return force;

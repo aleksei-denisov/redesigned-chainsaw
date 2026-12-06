@@ -1,5 +1,8 @@
 // Phase 2: physics against physics.json (pendulum_sim/physics).
 #include <gtest/gtest.h>
+#include <numbers>
+#include "pendulum/simulation/engine.hpp"
+#include "pendulum/simulation/scenarios.hpp"
 
 #include "pendulum/io/config_json.hpp"
 #include "pendulum/physics/actuator.hpp"
@@ -14,8 +17,8 @@ namespace {
 Vec toVec(const Eigen::VectorXd& v) { return Vec(v); }
 
 PushArms arms(const reference::json& a) {
-    std::array<double, kMaxSegments> out{};
-    for (std::size_t i = 0; i < a.size(); ++i) out[i] = reference::number(a[i]);
+    PushLoad out;
+    for (std::size_t i = 0; i < a.size(); ++i) out.horizontal[i] = reference::number(a[i]);
     return out;
 }
 
@@ -119,6 +122,99 @@ TEST(Physics, KinematicsTipOfAStraightPendulum) {
     const auto k = m.kinematics(s);
     EXPECT_DOUBLE_EQ(k.tip().x(), 0.25);
     EXPECT_DOUBLE_EQ(k.tip().y(), 1.0);
+}
+
+// ------------------------------------------------------------ pushes at an angle (the punch)
+
+namespace {
+PlantParams triplePlant() { return scenario("triple_cart_lqr").plant; }
+
+/// Position of the point at `ratio` along `segment` for the coordinates q.
+Eigen::Vector2d pointAt(const MultiLinkPendulum& m, const Vec& q, int segment, double ratio) {
+    const auto a = m.pushArms(segment, ratio);
+    Eigen::Vector2d p(q[0], 0.0);
+    for (int j = 0; j < m.n(); ++j) p += a[j] * Eigen::Vector2d(std::sin(q[1 + j]), std::cos(q[1 + j]));
+    return p;
+}
+}  // namespace
+
+TEST(AngledPush, GeneralizedForcesAreTheVirtualWorkOfTheForce) {
+    // Q = Jᵀ F, J = ∂p/∂q by central differences, for a force at an angle on the middle segment
+    const MultiLinkPendulum m(triplePlant());
+    Vec state = m.initialState();
+    const int n1 = m.n() + 1;
+    state.head(n1) << 0.1, 0.3, -0.5, 0.8;
+    const Vec q = state.head(n1), qd = Vec::Zero(n1);
+    const double fx = 1.7, fy = -2.3;
+    const int seg = 1;
+    const double ratio = 0.6;
+    const auto a = m.pushArms(seg, ratio);
+    PushLoad load;
+    for (int j = 0; j < m.n(); ++j) {
+        load.horizontal[j] = fx * a[j];
+        load.vertical[j] = fy * a[j];
+    }
+    load.has_vertical = true;
+    const Vec dq = m.generalizedForces(q, qd, 0.0, fx, load) - m.generalizedForces(q, qd, 0.0, 0.0);
+    for (int i = 0; i < n1; ++i) {
+        Vec qp = q, qm = q;
+        qp[i] += 1e-6;
+        qm[i] -= 1e-6;
+        const Eigen::Vector2d J = (pointAt(m, qp, seg, ratio) - pointAt(m, qm, seg, ratio)) / 2e-6;
+        EXPECT_NEAR(dq[i], J.x() * fx + J.y() * fy, 1e-7) << "coordinate " << i;
+    }
+}
+
+TEST(AngledPush, FastPathMatchesTheReferenceEquations) {
+    const MultiLinkPendulum m(triplePlant());
+    Vec s = m.initialState();
+    const int n1 = m.n() + 1;
+    s.head(n1) << 0.05, 0.2, -0.1, 0.3;
+    s.tail(n1) << 0.1, -0.4, 0.6, -0.2;
+    PushLoad load;
+    const auto a = m.pushArms(2, 0.4);
+    for (int j = 0; j < m.n(); ++j) {
+        load.horizontal[j] = -1.2 * a[j];
+        load.vertical[j] = 3.4 * a[j];
+    }
+    load.has_vertical = true;
+    double qdd[kMaxCoords];
+    m.accelerationsFast(s.data(), 0.7, -1.2, load, qdd);
+    const Vec ref = m.accelerations(s, 0.7, -1.2, load);
+    for (int i = 0; i < n1; ++i) EXPECT_NEAR(qdd[i], ref[i], 1e-10) << i;
+}
+
+TEST(AngledPush, AlongAnUprightLinkItDoesNotTurnIt) {
+    // a vertical force on an upright pendulum acts through the pivot: no angular acceleration
+    const MultiLinkPendulum m(triplePlant());
+    const Vec s = Vec::Zero(m.stateSize());
+    PushLoad load;
+    const auto a = m.pushArms(0, 0.5);
+    for (int j = 0; j < m.n(); ++j) load.vertical[j] = -5.0 * a[j];
+    load.has_vertical = true;
+    const Vec with = m.accelerations(s, 0.0, 0.0, load), without = m.accelerations(s);
+    for (int i = 0; i < m.stateSize() / 2; ++i) EXPECT_NEAR(with[i], without[i], 1e-12);
+}
+
+TEST(AngledPush, HorizontalPunchIsThePushOfOldExactly) {
+    const AppConfig c = scenario("triple_cart_lqr");
+    Simulator a(c, std::nullopt), b(c, std::nullopt);
+    a.applyDisturbance(0.08, 0.1, std::nullopt, 1, 0.5);
+    b.applyPunch(0.08, 0.0, 0.1, 1, 0.5);
+    a.advance(1.0);
+    b.advance(1.0);
+    EXPECT_EQ(a.state(), b.state());
+}
+
+TEST(AngledPush, ADownwardPunchOnALeaningLinkTurnsItFurther) {
+    AppConfig c = scenario("single_cart_full");
+    c.controller.enabled = false;
+    c.plant.segments[0].initial_angle = 10.0 * std::numbers::pi / 180.0;
+    Simulator free(c, std::nullopt), hit(c, std::nullopt);
+    hit.applyPunch(0.0, -20.0, 0.05, 0, 1.0);
+    free.advance(0.05);
+    hit.advance(0.05);
+    EXPECT_GT(hit.state()[1], free.state()[1]);  // leaning right, pushed down: falls faster to the right
 }
 
 }  // namespace

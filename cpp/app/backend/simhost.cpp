@@ -87,6 +87,8 @@ struct SimHost::Loop {
                     last_wall.reset();
                 } else if constexpr (std::is_same_v<T, cmd::Push>) {
                     sim->applyDisturbance(x.force, x.duration, std::nullopt, x.segment, x.ratio);
+                } else if constexpr (std::is_same_v<T, cmd::Punch>) {
+                    sim->applyPunch(x.fx, x.fy, x.duration, x.segment, x.ratio);
                 } else if constexpr (std::is_same_v<T, cmd::Drag>) {
                     drag = x.force;
                     drag_segment = x.segment;

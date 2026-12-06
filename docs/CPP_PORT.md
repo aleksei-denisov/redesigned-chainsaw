@@ -30,6 +30,7 @@ Found while porting; the C++ version fixes or adds these (the Python versions st
 | 3 | Sensor noise and auto-tune sampling use NumPy's generator; results differ between Python and C++ | One seedable generator in the core, the same on every platform, so a seed reproduces a run on desktop, phone and tablet alike |
 | 4 | Auto-tune runs in processes (Android: limited) | Thread pool on every platform, including iOS |
 | 5 | LQR gains are designed in continuous time. At the 500 Hz controller rate with the actuator lag the tuned gains of `double_cart_lqr`, `double_fixed_lqr` and `triple_cart_lqr` are unstable as a sampled loop: the command flips between the limits at every sample (about 250 flips a second, the actuator at its limit 90–100 % of the time) | Seeding designs the gains for the sampled loop and the actuator lag (`robustLqrGain`): the effort weight is raised until the loop tolerates 1.6 × more gain; a design that is fine stays exactly the continuous LQR. Used by the built-in scenarios, **Seed gains from LQR** and Auto-tune. A warning appears when the command chatters for 2 s |
+| 6 | Pushes are horizontal only; the pendulum view cannot be moved or zoomed by touch | Rubber-band **punch** at any angle (force with a vertical component at any point, `Simulator::applyPunch`), and pinch / two-finger pan of the pendulum view |
 
 ## Layout
 
@@ -228,6 +229,27 @@ instability into a constant switching. At 1 kHz the same gains are quiet.
   about 1 s average) and a warning in the app after 2 s above `kChatterWarning` = 0.15, once per episode.
 - Python is unchanged and still has the chattering gains.
 
+### Pendulum view: pan, zoom and the rubber-band punch
+
+Gestures on the Simulate screen (`PendulumView.qml`, shared with the Python app):
+
+| Gesture | Effect |
+|---|---|
+| Tap on the pendulum | Push that point sideways with the push force (as before) |
+| One-finger drag starting on the pendulum | Pull that point (as before) |
+| One-finger drag starting away from it | Rubber band: touch-down is the anchor. On release a weight flies from the finger through the anchor (faster for a longer pull, 900–3200 px/s) and punches the first point of the pendulum it crosses, at the moment it gets there, with the push force along its flight for 0.1 s. A burst marks the hit; a miss flies off the screen. A pull under 20 px does nothing |
+| Two fingers | Pinch zooms (0.25–8 ×) around the point between the fingers, moving them moves the view |
+| Double tap on empty space, **Fit view** | Back to the fitted view |
+| Desktop | Wheel zooms at the cursor; right or middle button drag moves the view |
+
+The punch needs `sim.punchAt`, which only the C++ app has; in the Python app the empty-space drag
+still pulls the tip. Physics: `PushLoad` carries Σ Fx·a_j and Σ Fy·a_j per angle, giving
+Q_j = Fx·a_j·cos θj − Fy·a_j·sin θj (the cart takes Fx only); a horizontal punch is bit-identical to
+the old push, and the vertical terms are skipped when there are none, so the Python parity holds.
+Tests: `AngledPush.*` (virtual work against a numerical Jacobian, fast path against the reference
+equations, a vertical force on an upright link, horizontal punch equals push, downward punch on a
+leaning link) and `App.Punch.*`.
+
 ### Phase 4 contents
 
 | C++ (`cpp/core/.../session`) | Python original | Notes |
@@ -334,8 +356,8 @@ by decision the C++ app implements **every row**, on the phone, tablet and wide 
 |---|---|---|---|
 | Real-time simulation, fixed `dt`, start / pause / step / reset | ✓ | ✓ | |
 | Simulation settings (dt, speed, view) | ✓ | ✓ | `settings_panel`, `SettingsScreen.qml` |
-| Pendulum view: zoom (wheel / pinch), fit view, trails, clear trajectories | ✓ | ✓ | |
-| Mouse / touch push | ✓ | ✓ | v2: push at the tapped point, user-set push force |
+| Pendulum view: zoom (wheel / pinch), fit view, trails, clear trajectories | ✓ | ✓ | C++: two-finger pinch and pan, double tap or **Fit view**; wheel and right / middle button on the desktop |
+| Mouse / touch push | ✓ | ✓ | v2: push at the tapped point, user-set push force; C++: rubber-band punch at an angle |
 | Left / right push buttons (0.1 s pulse) | ? | ✓ | |
 | Status tiles / readouts under the view, editable tile layout, saved layouts | — | ✓ | `TileEditor.qml` |
 | Light and dark theme | ~ | ✓ | |

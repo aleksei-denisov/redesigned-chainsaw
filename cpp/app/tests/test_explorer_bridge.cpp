@@ -234,3 +234,33 @@ TEST(Dashes, StayOnTheDataWhileScrolling) {
     EXPECT_EQ(a.indices, b.indices);
     EXPECT_LT(a.indices.size(), 18u * 199u);  // dashed: some segments are left out
 }
+
+// The rubber-band punch: the push force along the flight, at the point that was hit.
+TEST(Punch, KnocksThePendulumAlongTheFlight) {
+    qapp();
+    QCoreApplication::setOrganizationName("adenisov-tests");
+    auto cfg = pendulum::scenario("single_cart_full");
+    cfg.controller.enabled = false;
+    const auto run = [&](bool punch, double dx, double dy) {
+        SimulationBridge sim(cfg);
+        QString text;
+        QObject::connect(&sim, &SimulationBridge::message, [&](const QString&, const QString& t) { text = t; });
+        if (punch) sim.punchAt(dx, dy, 0, 0.7);
+        sim.setRunning(true);
+        for (int i = 0; i < 100; ++i) {
+            QThread::msleep(2);
+            sim.advance();
+            QCoreApplication::processEvents();
+        }
+        sim.setRunning(false);
+        return std::make_pair(sim.th1(), text);
+    };
+    const auto [still, none] = run(false, 0, 0);
+    const auto [right, msg] = run(true, 1.0, -0.3);  // to the right and up on the screen
+    const auto [left, msg2] = run(true, -1.0, -0.3);
+    EXPECT_TRUE(msg.startsWith("Punch 2.50 N at +17°")) << msg.toStdString();
+    EXPECT_GT(right, still);
+    EXPECT_LT(left, still);
+    (void)none;
+    (void)msg2;
+}

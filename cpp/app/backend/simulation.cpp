@@ -155,6 +155,19 @@ void SimulationBridge::pushAt(int direction, int segment, double ratio) {
     Q_EMIT message("info", QString::asprintf("Push %+.2f N for %g s at the ", force, kPushDurationS) + where);
 }
 
+void SimulationBridge::punchAt(double dx, double dy, int segment, double ratio) {
+    const double len = std::hypot(dx, dy);
+    if (!(len > 0.0)) return;
+    const double force = session.config.push_force;
+    const double fx = force * dx / len, fy = -force * dy / len;  // screen y grows downwards
+    host_->send(cmd::Punch{fx, fy, kPushDurationS, segment, ratio});
+    const QString where = segment < 0 || (segment == n_ - 1 && ratio >= 0.999)
+                              ? QStringLiteral("tip")
+                              : QString::asprintf("segment %d at %.0f %%", segment + 1, ratio * 100);
+    const double angle = std::atan2(fy, fx) * 180.0 / std::numbers::pi;  // 0° = to the right, 90° = up
+    Q_EMIT message("info", QString::asprintf("Punch %.2f N at %+.0f° for %g s at the ", force, angle, kPushDurationS) + where);
+}
+
 void SimulationBridge::drag(double offset) {
     host_->send(cmd::Drag{session::dragForce(session.config.push_force, offset), -1, 1.0});
 }

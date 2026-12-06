@@ -26,6 +26,7 @@ public:
 
 struct Disturbance {
     double start, end, force;
+    double vertical = 0.0;  ///< vertical component [N], up positive (a punch at an angle)
     int segment = -1;    ///< 0-based segment it acts on; −1 = the tip
     double ratio = 1.0;  ///< position along the segment (0 … 1)
     bool atTip() const { return segment < 0; }
@@ -45,6 +46,9 @@ public:
     /// Horizontal force pulse [N] at the tip, or at `ratio` along `segment` (0-based) when ≥ 0.
     void applyDisturbance(double force, double duration = 0.1, std::optional<double> start = std::nullopt,
                           int segment = -1, double ratio = 1.0);
+    /// Force pulse at an angle: `fx` horizontal, `fy` vertical (up positive) [N], at `ratio` along `segment`
+    /// (−1: the tip). The rubber-band punch of the app.
+    void applyPunch(double fx, double fy, double duration, int segment, double ratio);
 
     void step();                                                           ///< throws SimulationDiverged
     int advance(double duration, std::optional<int> max_steps = std::nullopt);  ///< returns steps taken

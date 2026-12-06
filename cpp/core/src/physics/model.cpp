@@ -118,7 +118,9 @@ Vec MultiLinkPendulum::generalizedForces(const Vec& q, const Vec& qd, double act
     }
     if (arms) {
         Q[0] += tip_force;
-        for (int j = 0; j < n_; ++j) Q[1 + j] += (*arms)[j] * std::cos(q[1 + j]);
+        for (int j = 0; j < n_; ++j) Q[1 + j] += arms->horizontal[j] * std::cos(q[1 + j]);
+        if (arms->has_vertical)
+            for (int j = 0; j < n_; ++j) Q[1 + j] -= arms->vertical[j] * std::sin(q[1 + j]);
     } else if (tip_force != 0.0) {
         Q[0] += tip_force;
         for (int j = 0; j < n_; ++j) Q[1 + j] += tip_force * L_[j] * std::cos(q[1 + j]);
@@ -236,7 +238,9 @@ void MultiLinkPendulum::accelerationsFast(const double* s, double u, double f, c
         if (!arms)
             for (int j = 0; j < n; ++j) rhs[j + 1] += f * L_[j] * cos_t[j];
         else
-            for (int j = 0; j < n; ++j) rhs[j + 1] += (*arms)[j] * cos_t[j];
+            for (int j = 0; j < n; ++j) rhs[j + 1] += arms->horizontal[j] * cos_t[j];
+        if (arms && arms->has_vertical)
+            for (int j = 0; j < n; ++j) rhs[j + 1] -= arms->vertical[j] * sin_t[j];
     }
 
     const int size = hasCart() ? n1 : n;

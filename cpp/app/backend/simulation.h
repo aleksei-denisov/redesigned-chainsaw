@@ -101,6 +101,8 @@ public:
     Q_INVOKABLE void step();
     Q_INVOKABLE void push(int direction);
     Q_INVOKABLE void pushAt(int direction, int segment, double ratio);
+    /// The rubber-band punch: the push force along the screen direction (dx, dy) (y down), at the point.
+    Q_INVOKABLE void punchAt(double dx, double dy, int segment, double ratio);
     Q_INVOKABLE void drag(double offset);
     Q_INVOKABLE void dragAt(double offset, int segment, double ratio);
     Q_INVOKABLE void endDrag();

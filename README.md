@@ -113,4 +113,6 @@ A C++ version with a Qt Quick interface for Android, iOS and the desktop is bein
 `cpp/` on the `cpp-core` branch. The Python package stays the reference implementation.
 The Android build has every screen of the Qt Quick app plus a full-screen graph analyser
 (tap any graph: zoom, pan, read values, save PNG or CSV).
+On the Simulate screen two fingers zoom and move the view, and a drag from empty space is a
+rubber band that punches the pendulum at any angle.
 Plan, build commands and feature matrix: [docs/CPP_PORT.md](docs/CPP_PORT.md).

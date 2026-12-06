@@ -42,12 +42,13 @@ struct Restart {};
 struct Step {};
 struct Steps { int n; };
 struct Push { double force, duration; int segment; double ratio; };
+struct Punch { double fx, fy, duration; int segment; double ratio; };  ///< a push at an angle, fy up
 struct Drag { double force; int segment; double ratio; };
 struct Speed { double value; };
 struct ResetIfIdle {};
 struct Op { pendulum::session::Operation op; };
 }  // namespace cmd
-using Command = std::variant<cmd::Run, cmd::Reset, cmd::Restart, cmd::Step, cmd::Steps, cmd::Push, cmd::Drag,
+using Command = std::variant<cmd::Run, cmd::Reset, cmd::Restart, cmd::Step, cmd::Steps, cmd::Push, cmd::Punch, cmd::Drag,
                              cmd::Speed, cmd::ResetIfIdle, cmd::Op>;
 
 /// One published state sample.
