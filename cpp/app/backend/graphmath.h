@@ -94,8 +94,11 @@ Rgba premultiplied(Rgba c);
 
 /// Polyline as antialiased triangles: four vertices per point (outer, inner, inner, outer),
 /// miter-limited; `breaks[i]` starts a new piece at point i; dash > 0 drops every other dash.
+/// `dash` > 0: dashes of that length; a segment is drawn where floor((x + dash_offset) / dash) is even.
+/// Pass dash_offset = (time of the left edge) × (px per second) so the dashes stay on the data while it scrolls.
 Mesh stroke(const std::vector<double>& x, const std::vector<double>& y, double width, double feather, Rgba rgba,
-            double dash = 0.0, const std::vector<char>* breaks = nullptr);
+            double dash = 0.0, const std::vector<char>* breaks = nullptr,
+            double dash_offset = 0.0);
 /// Translucent band between lo and hi wherever it is taller than the line already covers.
 Mesh band(const std::vector<double>& x, const std::vector<double>& lo, const std::vector<double>& hi, Rgba rgba,
           double min_height, const std::vector<char>* breaks, const std::vector<double>* line);

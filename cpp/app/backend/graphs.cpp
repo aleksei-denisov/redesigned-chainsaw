@@ -189,7 +189,8 @@ Output GraphState::update(const std::map<int, std::vector<double>>& data, double
         const Rgba color = style_.colors.empty() ? Rgba{0, 0, 0, 255} : style_.colors[k % style_.colors.size()];
         Mesh mesh = band(x, ylo, yhi, {color[0], color[1], color[2], static_cast<std::uint8_t>(color[3] * kBandAlpha)},
                          2.0 * style_.width, &p.brk, &y);
-        mesh.append(stroke(x, y, style_.width, style_.feather, color, series_[k].dashed ? 4.0 * style_.width : 0.0, &p.brk));
+        mesh.append(stroke(x, y, style_.width, style_.feather, color, series_[k].dashed ? 4.0 * style_.width : 0.0, &p.brk,
+                           t_last * sx - width));  // dashes fixed in time, not on the screen
         out.curves.push_back(std::move(mesh));
     }
     return out;

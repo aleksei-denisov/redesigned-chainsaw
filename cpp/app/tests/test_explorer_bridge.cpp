@@ -14,6 +14,7 @@
 #include "backend/autotune.h"
 #include "backend/experiments.h"
 #include "backend/explorer.h"
+#include "backend/graphmath.h"
 #include "backend/parameters.h"
 #include "backend/simulation.h"
 #include "pendulum/simulation/scenarios.hpp"
@@ -217,4 +218,19 @@ TEST(ChatterWarning, ShownForTheContinuousDesignOnly) {
     };
     EXPECT_EQ(run(pendulum::classicScenario("double_fixed_lqr")), 1);
     EXPECT_EQ(run(pendulum::scenario("double_fixed_lqr")), 0);
+}
+
+// A dashed curve that scrolls keeps its dashes on the data: shifting x and the offset together
+// draws the same segments (before, the dashes stayed on the screen and crawled along the line).
+TEST(Dashes, StayOnTheDataWhileScrolling) {
+    std::vector<double> x, y, shifted;
+    for (int i = 0; i < 200; ++i) {
+        x.push_back(i * 1.7);
+        y.push_back(10.0);
+        shifted.push_back(i * 1.7 - 123.4);
+    }
+    const auto a = graph::stroke(x, y, 2.0, 1.0, {255, 0, 0, 255}, 8.0, nullptr, 0.0);
+    const auto b = graph::stroke(shifted, y, 2.0, 1.0, {255, 0, 0, 255}, 8.0, nullptr, 123.4);
+    EXPECT_EQ(a.indices, b.indices);
+    EXPECT_LT(a.indices.size(), 18u * 199u);  // dashed: some segments are left out
 }

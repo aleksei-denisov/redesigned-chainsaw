@@ -49,19 +49,6 @@ std::vector<double> numbers(const QVariantList& list) {
     return out;
 }
 
-/// Before adding (x, y): where the line turns by more than 90° at its last point, end the piece
-/// there and start a new one, so the joint does not collapse the line's width.
-void sharp(std::vector<double>& qx, std::vector<double>& qy, std::vector<char>& breaks, std::size_t first, double x,
-           double y) {
-    const std::size_t n = qx.size();
-    if (n < first + 2 || breaks.back()) return;
-    const double ax = qx[n - 1] - qx[n - 2], ay = qy[n - 1] - qy[n - 2];
-    if (ax * (x - qx[n - 1]) + ay * (y - qy[n - 1]) >= 0) return;
-    qx.push_back(qx[n - 1]);
-    qy.push_back(qy[n - 1]);
-    breaks.push_back(1);
-}
-
 QVariantMap tick(double pos, const std::string& text) {
     return {{"pos", pos}, {"text", QString::fromStdString(text)}};
 }
@@ -426,37 +413,37 @@ void ExplorerBridge::render() {
             }
         } else {
             const auto [xs, ys] = plot::downsampleMinmax(*c.x, c.y, r, origin, origin + column * (columns + 1), columns + 1);
-            std::vector<double> qx, qy;
+            // one point per column through the middle of its (min, max), plus a translucent band for the
+            // range where it is taller than the line (as on the Graphs cards). A min / max zigzag cut at
+            // every reversal looked beaded and twinkled while the view followed the run.
+            std::vector<double> qx, qy, lo, hi;
             std::vector<char> breaks;
             qx.reserve(xs.size());
             qy.reserve(xs.size());
+            lo.reserve(xs.size());
+            hi.reserve(xs.size());
             breaks.reserve(xs.size());
-            const auto add = [&](double x, double y, bool start) {
-                qx.push_back(x);
-                qy.push_back(y);
-                breaks.push_back(start ? 1 : 0);
-            };
             for (const auto& run : plot::finiteRuns(ys, c.wrap)) {
-                const std::size_t first = qx.size();
+                bool start = true;
                 for (std::size_t i = run.begin; i < run.end; ++i) {
-                    const double x = std::clamp(px(xs[i]), -kFarPx, kFarPx);
-                    double y = std::clamp(py(ys[i] * c.factor), -kFarPx, kFarPx);
-                    // a column's (min, max) pair: continue from the end nearer to the line so far
-                    if (i + 1 < run.end && xs[i + 1] == xs[i]) {
-                        double y2 = std::clamp(py(ys[i + 1] * c.factor), -kFarPx, kFarPx);
-                        if (qx.size() > first && std::abs(y2 - qy.back()) < std::abs(y - qy.back())) std::swap(y, y2);
-                        sharp(qx, qy, breaks, first, x, y);
-                        add(x, y, qx.size() == first);
-                        sharp(qx, qy, breaks, first, x, y2);
-                        add(x, y2, false);
-                        ++i;
-                        continue;
-                    }
-                    sharp(qx, qy, breaks, first, x, y);
-                    add(x, y, qx.size() == first);
+                    double y1 = ys[i] * c.factor, y2 = y1;
+                    if (i + 1 < run.end && xs[i + 1] == xs[i]) y2 = ys[++i] * c.factor;  // the column's pair
+                    const double a = std::clamp(py(y1), -kFarPx, kFarPx), b = std::clamp(py(y2), -kFarPx, kFarPx);
+                    qx.push_back(std::clamp(px(xs[i]), -kFarPx, kFarPx));
+                    qy.push_back(0.5 * (a + b));
+                    lo.push_back(std::max(a, b));  // screen y grows downwards
+                    hi.push_back(std::min(a, b));
+                    breaks.push_back(start ? 1 : 0);
+                    start = false;
                 }
             }
-            mesh = graph::stroke(qx, qy, style_.width, style_.feather, color, c.dashed ? 4.0 * style_.width : 0.0, &breaks);
+            mesh = graph::band(qx, lo, hi, {color[0], color[1], color[2], static_cast<std::uint8_t>(color[3] * graph::kBandAlpha)},
+                               2.0 * style_.width, &breaks, &qy);
+            // dashes fixed in time: their length in seconds follows the stepped column width, so they
+            // neither crawl while the view follows the run nor stretch while a whole-run view grows
+            const double dash_s = column * std::max(dpr_, 1.0) * 4.0 * style_.width;
+            mesh.append(graph::stroke(qx, qy, style_.width, style_.feather, color, c.dashed ? dash_s * sx : 0.0, &breaks,
+                                 v.x0 * sx));
         }
         curves_.push_back(std::move(mesh));
     }

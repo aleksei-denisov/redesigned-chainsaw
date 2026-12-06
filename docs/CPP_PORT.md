@@ -192,6 +192,10 @@ Behaviour to know:
 - Saturated stretches are shaded on live graphs only; experiment runs show the saturation warning
   on their cards instead.
 - A live run shorter than the time window now starts the axis at 0 s (no negative time).
+- Each pixel column is drawn as one point through the middle of its min / max, with a translucent
+  band for the range (as on the Graphs cards); a min / max zigzag looked beaded and twinkled while the
+  view followed the run. Dashes (the push curve) are placed in time, not on the screen, so they no
+  longer crawl along the line.
 - There is no min / max pyramid: each redraw scans the visible samples. With a full 30-minute
   recording on the development machine, drawing all of it (3 curves) took 6–8 ms and a zoomed
   view under 1 ms. Whether the tablet holds 120 fps fully zoomed out is **not measured yet**; the

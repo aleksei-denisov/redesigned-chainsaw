@@ -263,7 +263,7 @@ const std::uint32_t kQuads[18] = {0, 1, 4, 1, 5, 4, 1, 2, 5, 2, 6, 5, 2, 3, 6, 3
 }  // namespace
 
 Mesh stroke(const std::vector<double>& x, const std::vector<double>& y, double width, double feather, Rgba rgba,
-            double dash, const std::vector<char>* breaks) {
+            double dash, const std::vector<char>* breaks, double dash_offset) {
     Mesh m;
     const std::size_t n = x.size();
     if (n == 0) return m;
@@ -317,7 +317,7 @@ Mesh stroke(const std::vector<double>& x, const std::vector<double>& y, double w
     }
     for (std::size_t i = 0; i + 1 < n; ++i) {
         if (!ok[i]) continue;
-        if (dash > 0 && static_cast<long>(std::floor(0.5 * (x[i] + x[i + 1]) / dash)) % 2 != 0) continue;
+        if (dash > 0 && static_cast<long long>(std::floor((0.5 * (x[i] + x[i + 1]) + dash_offset) / dash)) % 2 != 0) continue;
         for (auto q : kQuads) m.indices.push_back(static_cast<std::uint32_t>(4 * i) + q);
     }
     return m;
