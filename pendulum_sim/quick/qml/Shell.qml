@@ -12,6 +12,24 @@ Item {
     readonly property bool wide: width >= height
     property bool reportOpen: false
     property bool pushForceOpen: false
+    // Left / Right: push at Settings.pushHeight (share of the pendulum's length from the pivot)
+    function pushButton(direction) {
+        var h = Settings.pushHeight
+        var lens = sim.lengths, total = 0
+        for (var i = 0; i < lens.length; ++i) total += lens[i]
+        if (h >= 0.999 || total <= 0) {
+            sim.push(direction)
+            return
+        }
+        var at = h * total
+        for (var j = 0; j < lens.length; ++j) {
+            if (at <= lens[j] || j === lens.length - 1) {
+                sim.pushAt(direction, j, Math.min(1, at / lens[j]))
+                return
+            }
+            at -= lens[j]
+        }
+    }
     // the full-screen graph explorer (C++ app only: the Python app has no `explorer`)
     readonly property bool hasExplorer: typeof explorer !== "undefined"
     readonly property bool exploring: hasExplorer && explorer.open
@@ -119,11 +137,12 @@ Item {
                     // pushes only where the pendulum or its graphs are in view
                     readonly property bool pushHere: App.screen === "simulate" || App.screen === "graphs"
                     Caption { text: "Push"; visible: parent.pushHere; anchors.verticalCenter: parent.verticalCenter; rightPadding: 2 }
-                    Btn { text: "Left"; visible: parent.pushHere; onClicked: sim.push(-1) }
-                    Btn { text: "Right"; visible: parent.pushHere; onClicked: sim.push(1) }
+                    Btn { text: "Left"; visible: parent.pushHere; onClicked: shell.pushButton(-1) }
+                    Btn { text: "Right"; visible: parent.pushHere; onClicked: shell.pushButton(1) }
                     Btn {                                 // push strength (tap: presets / typed)
                         visible: parent.pushHere
-                        text: Number(sim.pushForce.toPrecision(3)) + " N"
+                        text: Number(sim.pushForce.toPrecision(3)) + " N · "
+                              + (Settings.pushHeight >= 0.999 ? "tip" : Math.round(Settings.pushHeight * 100) + " %")
                         active: shell.pushForceOpen
                         onClicked: shell.pushForceOpen = !shell.pushForceOpen
                     }
@@ -270,11 +289,29 @@ Item {
                 }
                 Mono { text: "N"; height: Theme.touch; verticalAlignment: Text.AlignVCenter; color: Theme.textMuted }
             }
+            Caption { text: "Height of the Left / Right push (from the pivot)" }
+            Flow {
+                width: parent.width
+                spacing: 6
+                Repeater {
+                    model: [0.25, 0.5, 0.75, 1.0]
+                    Btn {
+                        required property real modelData
+                        text: modelData >= 1 ? "Tip" : Math.round(modelData * 100) + " %"
+                        textSize: 14
+                        implicitHeight: 42
+                        active: Math.abs(Settings.pushHeight - modelData) < 1e-9
+                        onClicked: Settings.pushHeight = modelData
+                    }
+                }
+            }
             Text {
                 width: parent.width
                 wrapMode: Text.Wrap
-                text: "A 0.1 s pulse. Left / Right push the tip; tap the pendulum to push that point away "
-                      + "from your finger, or drag it to pull that point."
+                text: "A 0.1 s pulse. Left / Right push at the height above; tap the pendulum to push that "
+                      + "point away from your finger. " + (typeof sim.punchAt === "function"
+                      ? "Drag anywhere: a rubber band that punches the pendulum where the weight hits it."
+                      : "Drag it to pull that point.")
                 color: Theme.textMuted
                 font.family: Theme.uiFont
                 font.pixelSize: 13

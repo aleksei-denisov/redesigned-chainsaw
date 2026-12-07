@@ -236,14 +236,19 @@ Gestures on the Simulate screen (`PendulumView.qml`, shared with the Python app)
 | Gesture | Effect |
 |---|---|
 | Tap on the pendulum | Push that point sideways with the push force (as before) |
-| One-finger drag starting on the pendulum | Pull that point (as before) |
-| One-finger drag starting away from it | Rubber band: touch-down is the anchor. On release a weight flies from the finger through the anchor (faster for a longer pull, 900–3200 px/s) and punches the first point of the pendulum it crosses, at the moment it gets there, with the push force along its flight for 0.1 s; no hit animation. One weight at a time, a second finger cancels the band, a miss flies off the screen, a pull under 20 px does nothing. The touch-down point comes from a `PointHandler` (the DragHandler's `centroid.pressPosition` reads (0, 0) for touch on Android) |
+| One-finger drag, anywhere | Rubber band (the one-finger pull of earlier versions is off in the C++ app; the Python app keeps it): touch-down is the anchor. On release a weight flies from the finger through the anchor (faster for a longer pull, 900–3200 px/s) and punches the first point of the pendulum it crosses, at the moment it gets there, with the push force along its flight for 0.1 s; no hit animation. One weight at a time, a second finger cancels the band, a miss flies off the screen, a pull under 20 px does nothing. The touch-down point comes from a `PointHandler` (the DragHandler's `centroid.pressPosition` reads (0, 0) for touch on Android) |
 | Two fingers | Pinch zooms (0.25–8 ×) around the point between the fingers, moving them moves the view |
 | Double tap on empty space, **Fit view** | Back to the fitted view |
 | Desktop | Wheel zooms at the cursor; right or middle button drag moves the view |
 
-The punch needs `sim.punchAt`, which only the C++ app has; in the Python app the empty-space drag
-still pulls the tip. Physics: `PushLoad` carries Σ Fx·a_j and Σ Fy·a_j per angle, giving
+The punch needs `sim.punchAt`, which only the C++ app has; in the Python app a drag still pulls the point
+it starts on. A shot leaves only once the finger has lifted (a drag that lost its grab shoots nothing),
+and the mouse-only pan handler is limited to mouse devices (touch has no buttons, so it used to pan
+with one finger while the band was stretched).
+
+**Push height.** The push sheet (the force button in the dock) also sets where **Left** / **Right**
+push: 25 %, 50 %, 75 % of the pendulum's length from the pivot, or the tip. The button reads e.g.
+"2.5 N · 50 %". Stored as `Settings.pushHeight` (QSettings `quick/push_height`, both apps). Physics: `PushLoad` carries Σ Fx·a_j and Σ Fy·a_j per angle, giving
 Q_j = Fx·a_j·cos θj − Fy·a_j·sin θj (the cart takes Fx only); a horizontal punch is bit-identical to
 the old push, and the vertical terms are skipped when there are none, so the Python parity holds.
 Tests: `AngledPush.*` (virtual work against a numerical Jacobian, fast path against the reference

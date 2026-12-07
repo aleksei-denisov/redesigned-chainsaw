@@ -5,15 +5,14 @@ import Instrument 1.0
 // The pendulum as plain QML items. Python only changes four numbers per frame
 // (sim.cartX, sim.th1..3); place() turns them into item positions and rotations, and
 // the scene graph renders them without calling Python.
-// Touch: a drag that starts on the pendulum pulls that point towards the finger (same
-// force law as the Widgets app's tip drag, at the grabbed point); a tap on the pendulum
-// pushes that point away from the finger with the push force (Settings / dock). The
-// physics applies the force exactly at that point (quick-core-v2: MultiLinkPendulum.push_arms).
-// A drag that starts away from the pendulum is a rubber band (C++ app, sim.punchAt): on
-// release a weight flies from the finger through the touch-down point and punches the
-// first point of the pendulum it meets, with the push force along its flight (one weight
-// at a time; a second finger cancels the band); without
-// sim.punchAt (Python app) it pulls the tip as before.
+// Touch: a tap on the pendulum pushes that point away from the finger with the push force
+// (Settings / dock); the physics applies the force exactly at that point (quick-core-v2:
+// MultiLinkPendulum.push_arms). A one-finger drag is a rubber band (C++ app, sim.punchAt):
+// touch-down is the anchor, and on release a weight flies from the finger through it and
+// punches the first point of the pendulum it meets, with the push force along its flight.
+// One weight at a time; a second finger cancels the band; a shot leaves only when the
+// finger lifts. Without sim.punchAt (Python app) a drag pulls the point it starts on (the
+// tip when it starts away from the pendulum).
 // View: two fingers pinch to zoom and drag to move it, a double tap on empty space fits
 // it again (also the Fit view button); on the desktop the wheel zooms and the right or
 // middle mouse button moves it.
@@ -248,6 +247,7 @@ Item {
         dragThreshold: 10
         maximumPointCount: 1
         acceptedButtons: Qt.LeftButton
+        grabPermissions: PointerHandler.CanTakeOverFromAnything
         property bool band: false                   // a rubber band (started away from the pendulum)
         property bool cancelled: false              // a second finger came: no shot on release
         property real anchorX: 0                    // where the finger went down
@@ -263,7 +263,7 @@ Item {
                 cancelled = pinch.active
                 var g = view.nearest(anchorX, anchorY)
                 var onIt = g.distance <= view.grabRadius
-                band = !onIt && view.canPunch
+                band = view.canPunch                 // C++ app: every drag is the rubber band (no pull)
                 segment = onIt ? g.segment : -1
                 ratio = onIt ? g.ratio : 1
             } else if (band) {
@@ -293,7 +293,8 @@ Item {
         interval: 40
         property real fx: 0
         property real fy: 0
-        onTriggered: if (!pinch.active) shot.launch(drag.anchorX, drag.anchorY, fx, fy)
+        // only when the finger really lifted: a drag that lost its grab to another handler shoots nothing
+        onTriggered: if (!pinch.active && !presser.active) shot.launch(drag.anchorX, drag.anchorY, fx, fy)
     }
     Rectangle {                                   // the finger's pull, while dragging
         visible: drag.active && !drag.band
@@ -534,8 +535,9 @@ Item {
             view.zoomAt(point.position.x, point.position.y, z, point.position.x, point.position.y)
         }
     }
-    DragHandler {
+    DragHandler {                                 // mouse only: touch has no buttons and would pan with one finger
         target: null
+        acceptedDevices: PointerDevice.Mouse
         acceptedButtons: Qt.RightButton | Qt.MiddleButton
         property real lastX: 0
         property real lastY: 0

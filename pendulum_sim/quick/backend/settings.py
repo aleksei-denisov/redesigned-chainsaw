@@ -29,6 +29,7 @@ class SettingsBridge(QObject):
     graphRateChanged = Signal()
     physicsChanged = Signal()
     overlayChanged = Signal()
+    pushHeightChanged = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -38,6 +39,11 @@ class SettingsBridge(QObject):
         self._graph_rate = int(self._read("graph_rate", "25", [str(r) for r in GRAPH_RATES]))
         self._physics = self._read("physics", "process", ["process", "thread"])
         self._overlay = self.store.value("quick/overlay", False) in (True, "true", "1", 1)
+        try:
+            height = float(self.store.value("quick/push_height", 1.0))
+        except (TypeError, ValueError):
+            height = 1.0
+        self._push_height = height if 0.0 < height <= 1.0 else 1.0
         self._system_dark = self._read_system_dark()
         hints = QGuiApplication.styleHints() if QGuiApplication.instance() is not None else None
         signal = getattr(hints, "colorSchemeChanged", None) if hints is not None else None
@@ -126,6 +132,16 @@ class SettingsBridge(QObject):
             self.overlayChanged.emit()
 
     overlay = Property(bool, lambda self: self._overlay, _set_overlay, notify=overlayChanged)
+
+    def _set_push_height(self, height: float) -> None:
+        height = min(max(float(height), 0.05), 1.0)
+        if height != self._push_height:
+            self._push_height = height
+            self.store.setValue("quick/push_height", height)
+            self.pushHeightChanged.emit()
+
+    # where Left / Right push: share of the pendulum's length from the pivot (1 = tip)
+    pushHeight = Property(float, lambda self: self._push_height, _set_push_height, notify=pushHeightChanged)
 
 
 class ScenarioBridge(QObject):

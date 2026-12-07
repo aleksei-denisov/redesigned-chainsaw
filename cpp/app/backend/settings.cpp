@@ -1,5 +1,6 @@
 #include "settings.h"
 
+#include <algorithm>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QStyleHints>
@@ -24,6 +25,9 @@ SettingsBridge::SettingsBridge(QObject* parent) : QObject(parent) {
     graph_rate_ = readChoice(store_, "graph_rate", "25", {"20", "25", "30"}).toInt();
     const QVariant ov = store_.value("quick/overlay", false);
     overlay_ = ov.toBool() || ov.toString() == "true" || ov.toString() == "1";
+    bool ok = false;
+    const double h = store_.value("quick/push_height", 1.0).toDouble(&ok);
+    push_height_ = ok && h > 0.0 && h <= 1.0 ? h : 1.0;
     system_dark_ = systemDark();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
@@ -76,6 +80,15 @@ void SettingsBridge::setGraphRate(int v) {
         graph_rate_ = v;
         store_.setValue("quick/graph_rate", QString::number(v));
         Q_EMIT graphRateChanged();
+    }
+}
+
+void SettingsBridge::setPushHeight(double h) {
+    h = std::clamp(h, 0.05, 1.0);
+    if (h != push_height_) {
+        push_height_ = h;
+        store_.setValue("quick/push_height", h);
+        Q_EMIT pushHeightChanged();
     }
 }
 
