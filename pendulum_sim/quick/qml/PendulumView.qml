@@ -9,7 +9,8 @@ import Instrument 1.0
 // (Settings / dock); the physics applies the force exactly at that point (quick-core-v2:
 // MultiLinkPendulum.push_arms). A one-finger drag is a rubber band (C++ app, sim.punchAt):
 // touch-down is the anchor, and on release a weight flies from the finger through it and
-// punches the first point of the pendulum it meets, with the push force along its flight.
+// punches the first point of the pendulum or the cart it meets, with the push force along
+// its flight (the cart takes the horizontal part), and bounces off.
 // One weight at a time; a second finger cancels the band; a shot leaves only when the
 // finger lifts. Without sim.punchAt (Python app) a drag pulls the point it starts on (the
 // tip when it starts away from the pendulum).
@@ -237,8 +238,12 @@ Item {
         target: null
         property real x0: 0
         property real y0: 0
-        onActiveChanged: if (active) { x0 = point.position.x; y0 = point.position.y }
+        property int presses: 0                     // counts touch-downs: one rubber band per touch-down
+        onActiveChanged: if (active) { x0 = point.position.x; y0 = point.position.y; ++presses }
     }
+    // the press the last rubber band or pull started from: after a pinch the finger that stays
+    // down would start another band (and shoot when it lifts); it may not, until a new touch-down
+    property int usedPress: -1
 
     // ---- one finger: pull a point of the pendulum, or stretch the rubber band
     DragHandler {
@@ -260,7 +265,8 @@ Item {
             if (active) {
                 anchorX = presser.x0
                 anchorY = presser.y0
-                cancelled = pinch.active
+                cancelled = pinch.active || !presser.active || presser.presses === view.usedPress
+                view.usedPress = presser.presses
                 var g = view.nearest(anchorX, anchorY)
                 var onIt = g.distance <= view.grabRadius
                 band = view.canPunch                 // C++ app: every drag is the rubber band (no pull)
@@ -385,20 +391,32 @@ Item {
         property real lastX: 0
         property real lastY: 0
         property bool flying: false
+        property bool bouncing: false
         readonly property real px: sx + dx * dist * progress
         readonly property real py: sy + dy * dist * progress
+        // the bounce: from the contact point (cx, cy) with velocity (vx, vy) px/s, a little gravity
+        property real cx: 0
+        property real cy: 0
+        property real vx: 0
+        property real vy: 0
+        property real bounceT: 0                 // seconds since the bounce began
+        readonly property real bx: cx + vx * bounceT
+        readonly property real by: cy + vy * bounceT + 900 * bounceT * bounceT
+        property real speed: 900
 
         function launch(ax, ay, fx, fy) {
             var len = Math.hypot(ax - fx, ay - fy)
             if (len < 20)
                 return                           // barely stretched: nothing happens
             flight.stop()                        // one weight at a time: a new shot replaces one in flight
+            bounce.stop()
+            bouncing = false
             dx = (ax - fx) / len
             dy = (ay - fy) / len
             sx = fx
             sy = fy
             dist = 2.5 * Math.hypot(view.width, view.height)
-            var speed = Math.max(900, Math.min(3200, 7 * len))   // px/s: a longer pull flies faster
+            speed = Math.max(900, Math.min(3200, 7 * len))   // px/s: a longer pull flies faster
             flight.duration = 1000 * dist / speed
             lastX = sx
             lastY = sy
@@ -406,38 +424,54 @@ Item {
             flying = true
             flight.restart()
         }
-        // the first crossing of the step (lastX, lastY) → (px, py) with the pendulum, as {segment, ratio, x, y}
-        function hit() {
-            var n = view.jointX.length - 1
-            var best = null, bestU = 2
-            var ex = px - lastX, ey = py - lastY
-            for (var i = 0; i < n; ++i) {
-                var ax = view.jointX[i], ay = view.jointY[i]
-                var bx = view.jointX[i + 1] - ax, by = view.jointY[i + 1] - ay
-                var den = ex * by - ey * bx
-                if (Math.abs(den) > 1e-9) {      // proper crossing of the two segments
-                    var u = ((ax - lastX) * by - (ay - lastY) * bx) / den   // along the step
-                    var t = ((ax - lastX) * ey - (ay - lastY) * ex) / den   // along the link
-                    if (u >= 0 && u <= 1 && t >= 0 && t <= 1 && u < bestU) {
-                        bestU = u
-                        best = { segment: i, ratio: t, x: ax + t * bx, y: ay + t * by }
-                    }
+        // what the weight centred at (x, y) touches: {cart, segment, ratio, nx, ny} (n: unit normal
+        // towards the weight) or null
+        function touching(x, y) {
+            var g = view.nearest(x, y)
+            if (g.distance <= r + view.linkW / 2) {
+                var gx = x - g.x, gy = y - g.y, gl = Math.hypot(gx, gy)
+                return { cart: false, segment: g.segment, ratio: g.ratio,
+                         nx: gl > 1e-6 ? gx / gl : -dx, ny: gl > 1e-6 ? gy / gl : -dy }
+            }
+            if (sim.hasCart) {
+                var ox = Math.max(cart.x - x, 0, x - cart.x - cart.width)
+                var oy = Math.max(cart.y - y, 0, y - cart.y - cart.height)
+                if (Math.hypot(ox, oy) <= r) {
+                    var horizontal = ox >= oy
+                    return { cart: true, segment: 0, ratio: 0,
+                             nx: horizontal ? (x < cart.x + cart.width / 2 ? -1 : 1) : 0,
+                             ny: horizontal ? 0 : (y < cart.y + cart.height / 2 ? -1 : 1) }
                 }
             }
-            if (best)
-                return best
-            var g = view.nearest(px, py)          // a glancing touch: the weight's radius reaches it
-            return g.distance <= r + view.linkW / 2 ? g : null
+            return null
         }
         onProgressChanged: {
             if (!flying)
                 return
-            var h = hit()
-            if (h) {
-                flying = false
-                flight.stop()
-                sim.punchAt(dx, dy, h.segment, h.ratio)
-            } else if (px < -50 || py < -50 || px > view.width + 50 || py > view.height + 50) {
+            // walk the step in 2 px pieces: the weight stops where it first touches
+            var ex = px - lastX, ey = py - lastY
+            var pieces = Math.max(1, Math.ceil(Math.hypot(ex, ey) / 2))
+            for (var k = 1; k <= pieces; ++k) {
+                var x = lastX + ex * k / pieces, y = lastY + ey * k / pieces
+                var h = touching(x, y)
+                if (h) {
+                    flying = false
+                    flight.stop()
+                    sim.punchAt(dx, dy, h.segment, h.ratio)   // the cart: ratio 0 of segment 0, the pivot
+                    // bounce off: the direction reflected on the surface, with a third of the speed
+                    var dn = dx * h.nx + dy * h.ny
+                    var rx = dx - 2 * dn * h.nx, ry = dy - 2 * dn * h.ny
+                    cx = x
+                    cy = y
+                    vx = rx * speed / 3
+                    vy = ry * speed / 3
+                    bounceT = 0
+                    bouncing = true
+                    bounce.restart()
+                    return
+                }
+            }
+            if (px < -50 || py < -50 || px > view.width + 50 || py > view.height + 50) {
                 flying = false                   // missed: gone off the screen
                 flight.stop()
             }
@@ -453,18 +487,28 @@ Item {
             easing.type: Easing.Linear
             onFinished: shot.flying = false
         }
+        SequentialAnimation {
+            id: bounce
+            PauseAnimation { duration: 70 }       // a moment at the contact, so the hit is seen
+            NumberAnimation { target: shot; property: "bounceT"; from: 0; to: 0.45; duration: 450 }
+            ScriptAction { script: shot.bouncing = false }
+        }
         Line {                                    // the trajectory behind the weight
-            visible: shot.flying
-            x1: shot.sx; y1: shot.sy; x2: shot.px; y2: shot.py
+            visible: shot.flying || shot.bouncing
+            x1: shot.sx; y1: shot.sy
+            x2: shot.flying ? shot.px : shot.cx
+            y2: shot.flying ? shot.py : shot.cy
             thickness: 2
             color: Theme.angle
-            opacity: 0.4
+            opacity: shot.flying ? 0.4 : 0.4 * (1 - shot.bounceT / 0.45)
         }
         Rectangle {
-            visible: shot.flying
-            x: shot.px - shot.r; y: shot.py - shot.r
+            visible: shot.flying || shot.bouncing
+            x: (shot.flying ? shot.px : shot.bx) - shot.r
+            y: (shot.flying ? shot.py : shot.by) - shot.r
             width: 2 * shot.r; height: 2 * shot.r; radius: shot.r
             color: Theme.angle
+            opacity: shot.flying ? 1 : 1 - shot.bounceT / 0.45
             antialiasing: true
         }
     }

@@ -161,9 +161,10 @@ void SimulationBridge::punchAt(double dx, double dy, int segment, double ratio) 
     const double force = session.config.push_force;
     const double fx = force * dx / len, fy = -force * dy / len;  // screen y grows downwards
     host_->send(cmd::Punch{fx, fy, kPushDurationS, segment, ratio});
-    const QString where = segment < 0 || (segment == n_ - 1 && ratio >= 0.999)
-                              ? QStringLiteral("tip")
-                              : QString::asprintf("segment %d at %.0f %%", segment + 1, ratio * 100);
+    // ratio 0 of segment 0 is the pivot on the cart: the cart takes the horizontal part, the rail the rest
+    const QString where = segment == 0 && ratio <= 0.0       ? QStringLiteral("cart")
+                          : segment < 0 || (segment == n_ - 1 && ratio >= 0.999) ? QStringLiteral("tip")
+                          : QString::asprintf("segment %d at %.0f %%", segment + 1, ratio * 100);
     const double angle = std::atan2(fy, fx) * 180.0 / std::numbers::pi;  // 0° = to the right, 90° = up
     Q_EMIT message("info", QString::asprintf("Punch %.2f N at %+.0f° for %g s at the ", force, angle, kPushDurationS) + where);
 }

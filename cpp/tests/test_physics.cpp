@@ -218,3 +218,20 @@ TEST(AngledPush, ADownwardPunchOnALeaningLinkTurnsItFurther) {
 }
 
 }  // namespace
+
+namespace pendulum {
+TEST(AngledPush, APunchAtTheCartMovesTheCartAndTheRailTakesTheVerticalPart) {
+    // ratio 0 of segment 0 is the pivot on the cart (the app's cart punch)
+    AppConfig c = scenario("single_cart_full");
+    c.controller.enabled = false;
+    Simulator free(c, std::nullopt), down(c, std::nullopt), side(c, std::nullopt);
+    down.applyPunch(0.0, -30.0, 0.1, 0, 0.0);
+    side.applyPunch(5.0, -30.0, 0.1, 0, 0.0);
+    free.advance(0.2);
+    down.advance(0.2);
+    side.advance(0.2);
+    EXPECT_EQ(down.state(), free.state());       // straight down into the rail: nothing moves
+    EXPECT_GT(side.state()[0], 1e-4);            // the cart is knocked to the right
+    EXPECT_LT(side.state()[1], free.state()[1]); // and the link is left behind (turns left)
+}
+}  // namespace pendulum
