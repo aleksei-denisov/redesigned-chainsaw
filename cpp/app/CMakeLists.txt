@@ -3,6 +3,9 @@
 find_package(Qt6 6.4 REQUIRED COMPONENTS Quick Gui)
 set(CMAKE_AUTOMOC ON)
 
+set(PENDULUM_APP_VERSION "0.16")        # shown in About, also the Android version name
+set(PENDULUM_APP_VERSION_CODE 16)
+
 set(QUICK_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../pendulum_sim/quick)
 file(GLOB QML_FILES ${QUICK_DIR}/qml/*.qml)
 file(GLOB FONT_FILES ${QUICK_DIR}/fonts/*.ttf)
@@ -23,6 +26,8 @@ qt_add_library(pendulum_app_backend STATIC
     backend/autotune.cpp backend/autotune.h
     backend/experiments.cpp backend/experiments.h
     backend/explorer.cpp backend/explorer.h
+    backend/fileio.cpp backend/fileio.h
+    backend/files.cpp backend/files.h
 )
 target_link_libraries(pendulum_app_backend PUBLIC pendulum_core Qt6::Quick Qt6::Gui)
 target_compile_definitions(pendulum_app_backend PUBLIC QT_NO_KEYWORDS)
@@ -34,6 +39,7 @@ qt_add_resources(pendulum_app "shared_qml"
     BASE ${QUICK_DIR}
     FILES ${QML_FILES} ${FONT_FILES})
 target_link_libraries(pendulum_app PRIVATE pendulum_app_backend)
+target_compile_definitions(pendulum_app PRIVATE PENDULUM_APP_VERSION="${PENDULUM_APP_VERSION}")
 set_target_properties(pendulum_app PROPERTIES
     MACOSX_BUNDLE TRUE
     WIN32_EXECUTABLE TRUE
@@ -41,8 +47,8 @@ set_target_properties(pendulum_app PROPERTIES
     # Android: own application id, so it installs next to both Python apps
     QT_ANDROID_PACKAGE_NAME "com.adenisov.invertedpendulumcpp"
     QT_ANDROID_APP_NAME "Pendulum C++"
-    QT_ANDROID_VERSION_NAME "0.15"
-    QT_ANDROID_VERSION_CODE 15
+    QT_ANDROID_VERSION_NAME "${PENDULUM_APP_VERSION}"
+    QT_ANDROID_VERSION_CODE ${PENDULUM_APP_VERSION_CODE}
     QT_ANDROID_MIN_SDK_VERSION 28
     QT_ANDROID_TARGET_SDK_VERSION 35
     # androiddeployqt scans these QML files for the Qt Quick modules to bundle
@@ -64,7 +70,7 @@ endif()
 
 # Bridge tests (headless: QT_QPA_PLATFORM=offscreen), with the core tests' GoogleTest.
 if(PENDULUM_BUILD_TESTS AND NOT ANDROID AND TARGET GTest::gtest_main)
-    add_executable(pendulum_app_tests tests/test_parameters.cpp tests/test_jobs.cpp tests/test_explorer_bridge.cpp)
+    add_executable(pendulum_app_tests tests/test_parameters.cpp tests/test_jobs.cpp tests/test_explorer_bridge.cpp tests/test_files.cpp)
     target_link_libraries(pendulum_app_tests PRIVATE pendulum_app_backend GTest::gtest_main)
     include(GoogleTest)
     gtest_discover_tests(pendulum_app_tests TEST_PREFIX "App." PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"

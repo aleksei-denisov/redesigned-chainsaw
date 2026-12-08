@@ -69,6 +69,7 @@ The JSON library is nlohmann/json (config and result files, reference data).
 | 3 | Done — simulation engine, experiments, scenarios, auto-tune (improvements 1–4 included) |
 | 4 | Done — session layer: edit rules, Session + operations, undo/redo, slider mappings, forms, texts, background jobs |
 | 5 | In progress — stage 1 done: app shell, Simulate, Graphs and Settings screens on the C++ core; Android APK in CI. Stage 2 done: Controller and Model screens. Stage 3 done: Auto-tune and Experiments screens. Stage 4 done: graph analyser (device check pending) |
+| 6 | In progress — stage 1 done: configuration and experiment files, menu, keyboard shortcuts, About (below); the "?" rows of the feature matrix are checked |
 
 ### Phase 5, stage 1: the app on the C++ core
 
@@ -256,6 +257,34 @@ Tests: `AngledPush.*` (virtual work against a numerical Jacobian, fast path agai
 equations, a vertical force on an upright link, horizontal punch equals push, downward punch on a
 leaning link) and `App.Punch.*`.
 
+### Phase 6, stage 1: files, menu, shortcuts and About
+
+The audit of the "?" rows of the feature matrix found these already working (undo / redo, Left / Right push,
+loop and window choice, wrapped angles, calm scaling, Use gains, the live auto-tune chart, exit confirmation,
+previous-start recovery). The real gaps were files and the desktop menu, now built:
+
+- **`backend/fileio`**: the core's path-based functions (`loadConfig`, `saveExperiments`, `exportCsv` …) need a local path. A local file is used in place;
+  any other address (Android `content://` documents) is staged through a temporary file and copied with `QFile`.
+  Errors become messages ("Could not open the configuration: …"); nothing changes when a file is bad.
+- **`FilesBridge` (`files`, C++ app only)**: `openConfig`, `saveConfig`, `saveCurrent` (writes the file of the last open / save; another
+  scenario forgets it so Save cannot overwrite the wrong file), `ask(what, index)` (buttons, menu and shortcuts ask; `FileDialogs.qml`
+  opens the system dialog), `version`, `qtVersion`. The experiment form's settings are saved with the configuration.
+- **`ExperimentsBridge`**: `saveRuns`, `loadRuns` (appends, colours and the run counter carry on), `exportCsv(i)`, `suggestedCsvName`.
+- **QML** (shared files; everything C++-only sits behind `typeof files !== "undefined"`, so the Python app is unchanged):
+  `FileDialogs.qml` and `AppMenu.qml` (loaded by `Shell.qml` only with `files`), buttons on Settings → Scenario (*Open…, Save, Save as…*)
+  and on Experiments (*Load runs…, Save runs…*, *Export CSV* per run). The dialogs set `explorer.picking`, so a running auto-tune is not
+  cancelled when the system picker sends the app to the background.
+- **Menu** (wide layout, **Menu** button in the dock): File (open / save / save as, load / save runs, New from scenario), Simulation, View
+  (Fit view, Follow cart), Help (About, Quit). It is an in-app menu, the same on every platform, not a native menu bar. Quit asks "Exit the app?".
+- **Shortcuts** (`Shell.qml`, both apps; Ctrl is Cmd on the Mac): Space start / pause, F5 start, F6 pause, Ctrl+R reset, Ctrl+Shift+R restart,
+  F7 step, Ctrl+← / Ctrl+→ push, Ctrl+0 fit view, Ctrl+1 … 7 the screens. C++ only (`AppMenu.qml`): Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as,
+  Ctrl+Q quit, F1 About, Esc closes the menu or About.
+- The desktop close button asks "Exit the app?" at once, from every screen (`Main.qml`).
+
+Tests: `cpp/app/tests/test_files.cpp` (config round trip with experiment settings, Save to the same file and forgetting it, bad and missing files,
+runs save / load / CSV, "nothing to save", "not a runs file", the staged path, display names, `ask`). Not tried on a device: the Android document picker
+(`content://` open and save).
+
 ### Phase 4 contents
 
 | C++ (`cpp/core/.../session`) | Python original | Notes |
@@ -333,7 +362,7 @@ Speed (`cpp/build/pendulum_bench`, physics step + controller, dt = 1 ms, same ma
 | 3 | Simulation, experiments, auto-tune (thread pool) | `simulation` (~2.8k lines) | 1–1.5 weeks |
 | 4 | Session layer and files (same file formats) | `session`, `ui/file_io` | 1 week |
 | 5 | Qt Quick app in C++ (QML reused) | `quick/backend` (~5.4k lines), `quick/qml` | 2–3 weeks |
-| 6 | Desktop features in QML (wide layout) | `ui` | 2–3 weeks |
+| 6 | Desktop features in QML (wide layout): stage 1 files, menu, shortcuts, About | `ui` | 2–3 weeks |
 | 7 | Platforms and acceptance (Android, then iOS) | — | 1–1.5 weeks |
 | 8 | Switch-over; Python kept only as reference | — | — |
 
@@ -353,7 +382,7 @@ by decision the C++ app implements **every row**, on the phone, tablet and wide 
 | Reset integrators | ✓ | ✓ | |
 | Seed gains from LQR | ✓ | ✓ | |
 | Restore original gains | ✓ | ~ | Quick: "Reset to default" |
-| Undo / redo of edits | ? | ✓ | `session/history` |
+| Undo / redo of edits | ✓ | ✓ | `session/history`; C++: Edit bar on Controller and Model, checked in phase 6 |
 | Scenarios: load built-in / save / load JSON configs | ✓ | ✓ | `configs/`, `SettingsBridge`/`ScenarioBridge` |
 
 ### Simulation and view
@@ -364,7 +393,7 @@ by decision the C++ app implements **every row**, on the phone, tablet and wide 
 | Simulation settings (dt, speed, view) | ✓ | ✓ | `settings_panel`, `SettingsScreen.qml` |
 | Pendulum view: zoom (wheel / pinch), fit view, trails, clear trajectories | ✓ | ✓ | C++: two-finger pinch and pan, double tap or **Fit view**, optional **Follow cart**; wheel and right / middle button on the desktop |
 | Mouse / touch push | ✓ | ✓ | v2: push at the tapped point, user-set push force; C++: rubber-band punch at an angle |
-| Left / right push buttons (0.1 s pulse) | ? | ✓ | |
+| Left / right push buttons (0.1 s pulse) | ✓ | ✓ | C++: push height selectable (`Settings.pushHeight`) |
 | Status tiles / readouts under the view, editable tile layout, saved layouts | — | ✓ | `TileEditor.qml` |
 | Light and dark theme | ~ | ✓ | |
 | Performance report / benchmark | — | ✓ | `bench`, `android_perf` |
@@ -374,9 +403,9 @@ by decision the C++ app implements **every row**, on the phone, tablet and wide 
 | Feature | Desktop | Quick | Notes |
 |---|---|---|---|
 | Live telemetry plots (angles, cart, output, per-loop signals) | ✓ | ✓ | `telemetry_panel`, `GraphsScreen.qml` |
-| Loop selector, time window | ✓ | ? | |
-| Wrap angles to ±180° | ✓ | ? | |
-| Calm Y scaling (expand fast, shrink slowly) | ✓ | ? | |
+| Loop selector, time window | ✓ | ✓ | `GraphsScreen.qml`: graph choice includes the per-loop signals, window 5–60 s; checked in phase 6 |
+| Wrap angles to ±180° | ✓ | ✓ | `GraphWorker` wraps angle curves and breaks the line at the jump |
+| Calm Y scaling (expand fast, shrink slowly) | ✓ | ✓ | `StableScale` |
 | Display smoothing (10 / 30 / 100 ms moving average) | — | ✓ | |
 | Choose graphs, graph cards | ~ | ✓ | |
 | Graph analyser (full-screen explorer) | — | ~ | First Android app: ✓. Specified below |
@@ -388,8 +417,8 @@ by decision the C++ app implements **every row**, on the phone, tablet and wide 
 | Run experiment, list of runs, before / after comparison | ✓ | ✓ | `experiment_panel`, `ExperimentsScreen.qml` |
 | Metrics per run | ✓ | ✓ | `simulation/metrics` |
 | Remove selected / clear all runs | ✓ | ✓ | |
-| Load selected gains into controller | ✓ | ? | |
-| Save / load results, export selected as CSV | ✓ | ? | |
+| Load selected gains into controller | ✓ | ✓ | **Use gains** on a run card (undoable on the Controller screen) |
+| Save / load results, export selected as CSV | ✓ | ✓ | C++, phase 6: **Save runs… / Load runs…** (same JSON as Python, loading appends) and **Export CSV** on each run card |
 
 ### Auto-tune
 
@@ -397,7 +426,7 @@ by decision the C++ app implements **every row**, on the phone, tablet and wide 
 |---|---|---|---|
 | Auto-tune for robustness (largest recoverable push) | ✓ | ✓ | `tuning_dialog`, `AutotuneScreen.qml` |
 | Foreground task, multi-core, progress with ETA, cancel (keep best so far) | ✓ | ✓ | C++: thread pool instead of processes |
-| Live round chart (best push per round, candidates) | ? | ✓ | |
+| Live round chart (best push per round, candidates) | ✓ | ✓ | `MiniChart.qml`, checked in phase 6 |
 | Choose loops to tune, Ki not forced to zero | — | ✓ | v2 |
 | Gain limits: per loop / general / none | — | ✓ | v2 |
 | Before / after result and "apply gains" | ✓ | ✓ | |
@@ -406,9 +435,9 @@ by decision the C++ app implements **every row**, on the phone, tablet and wide 
 
 | Feature | Desktop | Quick | Notes |
 |---|---|---|---|
-| System file dialogs (incl. Android `content://` URIs) | ✓ | ✓ | `ui/file_io` |
-| Menu, keyboard shortcuts, About | ✓ | — | Wide layout only |
-| Exit confirmation, "previous start did not finish" recovery | — | ✓ | |
+| System file dialogs (incl. Android `content://` URIs) | ✓ | ✓ | C++: `fileio` stages content:// documents through a temporary file; dialogs in `FileDialogs.qml` |
+| Menu, keyboard shortcuts, About | ✓ | — | C++, phase 6: **Menu** button in the dock (wide layout), shortcuts everywhere, About card |
+| Exit confirmation, "previous start did not finish" recovery | — | ✓ | Both exist in the shared `Main.qml`; on the desktop the window's close button now asks right away (Android Back still goes up one level first) |
 
 ### Graph analyser (from the first Android app)
 

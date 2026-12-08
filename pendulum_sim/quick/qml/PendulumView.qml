@@ -652,6 +652,10 @@ Item {
         }
     }
 
+    Connections {                                 // Ctrl+0 / menu: Shell.fitView
+        target: typeof shell !== "undefined" ? shell : null
+        function onFitView() { view.fit() }
+    }
     Connections {
         target: sim
         function onFrame() { view.followStep(); view.place() }

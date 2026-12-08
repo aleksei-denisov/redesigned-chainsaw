@@ -22,6 +22,7 @@
 #include "backend/autotune.h"
 #include "backend/experiments.h"
 #include "backend/explorer.h"
+#include "backend/files.h"
 #include "backend/settings.h"
 #include "backend/simulation.h"
 #include "pendulum/simulation/scenarios.hpp"
@@ -43,6 +44,7 @@ struct Backend {
     AutotuneBridge* autotune = nullptr;
     ExperimentsBridge* experiments = nullptr;
     ExplorerBridge* explorer = nullptr;
+    FilesBridge* files = nullptr;
 };
 
 }  // namespace
@@ -52,6 +54,9 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setOrganizationName("adenisov");
     QGuiApplication::setApplicationName("PendulumCpp");
     QGuiApplication::setApplicationDisplayName("Pendulum C++");
+#ifdef PENDULUM_APP_VERSION
+    QGuiApplication::setApplicationVersion(PENDULUM_APP_VERSION);
+#endif
 
     QCommandLineParser cli;
     cli.addHelpOption();
@@ -158,6 +163,8 @@ int main(int argc, char* argv[]) {
             ctx->setContextProperty("experiments", b.experiments);
             b.explorer = new ExplorerBridge(b.sim, b.graphs, b.experiments, b.autotune, &app);
             ctx->setContextProperty("explorer", b.explorer);
+            b.files = new FilesBridge(b.sim, b.experiments, &app);
+            ctx->setContextProperty("files", b.files);
             b.frames->listeners.push_back([x = b.explorer](double now) { x->onFrame(now); });
             QObject::connect(settings, &SettingsBridge::frameRateChanged, b.frames,
                              [&] { b.frames->setMode(settings->frameRate()); });

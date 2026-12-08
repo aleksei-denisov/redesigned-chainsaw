@@ -217,3 +217,19 @@ exits with code 0):
 ```bash
 python main.py --smoke-test 2
 ```
+
+## 9. The C++ app (preview, `cpp-core` branch)
+
+The Qt Quick app on the C++ core runs alongside the Python app (build and options:
+[docs/CPP_PORT.md](docs/CPP_PORT.md)): `cpp/build/app/PendulumCpp`. Its desktop features:
+
+- **Menu** (wide window, *Menu* button next to the screen tabs): File (open / save configuration,
+  load / save experiment runs, New from scenario), Simulation, View (Fit view, Follow cart), Help
+  (About, Quit).
+- **Files** (also under Settings → Scenario and on the Experiments screen): configurations and
+  experiment runs are the same JSON files as in the Python app, *Export CSV* on a run card saves its
+  time series. Save writes to the file you opened or saved last; loading a built-in scenario forgets it.
+- **Shortcuts** (Cmd instead of Ctrl on the Mac): Space start / pause, F5 start, F6 pause, Ctrl+R
+  reset, Ctrl+Shift+R restart, F7 step, Ctrl+←/→ push, Ctrl+0 fit the view, Ctrl+1 … 7 the screens,
+  Ctrl+O / Ctrl+S / Ctrl+Shift+S open / save / save as, Ctrl+Q quit, F1 About.
+- Closing the window asks "Exit the app?".

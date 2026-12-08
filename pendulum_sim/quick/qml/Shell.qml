@@ -11,6 +11,12 @@ Item {
     focus: true
     readonly property bool wide: width >= height
     property bool reportOpen: false
+    property bool menuOpen: false             // the desktop menu and About (AppMenu.qml, C++ app)
+    property bool aboutOpen: false
+    readonly property real dockHeight: dock.height
+    readonly property bool hasFiles: typeof files !== "undefined"
+    signal fitView()                          // Ctrl+0 and the menu: the pendulum view fits again
+    readonly property bool navigable: !bench.running && !autotune.busy
     property bool pushForceOpen: false
     // Left / Right: push at Settings.pushHeight (share of the pendulum's length from the pivot)
     function pushButton(direction) {
@@ -49,6 +55,25 @@ Item {
         else
             App.back()
     }
+
+    // keyboard shortcuts (both apps); the same keys as the desktop app
+    Shortcut { sequence: "Space"; onActivated: sim.toggle() }
+    Shortcut { sequence: "F5"; onActivated: sim.start() }
+    Shortcut { sequence: "F6"; onActivated: sim.pause() }
+    Shortcut { sequence: "Ctrl+R"; onActivated: sim.reset() }
+    Shortcut { sequence: "Ctrl+Shift+R"; onActivated: sim.restart() }
+    Shortcut { sequence: "F7"; onActivated: sim.step() }
+    Shortcut { sequence: "Ctrl+Left"; onActivated: shell.pushButton(-1) }
+    Shortcut { sequence: "Ctrl+Right"; onActivated: shell.pushButton(1) }
+    Shortcut { sequence: "Ctrl+0"; onActivated: shell.fitView() }
+    // Ctrl+1 … Ctrl+7: the screens (a Shortcut is no Item, so no Repeater)
+    Shortcut { sequence: "Ctrl+1"; enabled: shell.navigable; onActivated: App.screen = "simulate" }
+    Shortcut { sequence: "Ctrl+2"; enabled: shell.navigable; onActivated: App.screen = "graphs" }
+    Shortcut { sequence: "Ctrl+3"; enabled: shell.navigable; onActivated: App.screen = "controller" }
+    Shortcut { sequence: "Ctrl+4"; enabled: shell.navigable; onActivated: App.screen = "model" }
+    Shortcut { sequence: "Ctrl+5"; enabled: shell.navigable; onActivated: App.screen = "autotune" }
+    Shortcut { sequence: "Ctrl+6"; enabled: shell.navigable; onActivated: App.screen = "experiments" }
+    Shortcut { sequence: "Ctrl+7"; enabled: shell.navigable; onActivated: App.screen = "settings" }
 
     // the frame loop (Main.qml's FrameAnimation calls these)
     readonly property bool framesContinuous: frames.continuous     // at the display rate
@@ -129,6 +154,12 @@ Item {
                                 onClicked: App.screen = modelData[0]
                             }
                         }
+                        Btn {                       // the desktop menu (C++ app, wide layout)
+                            text: "Menu"
+                            visible: shell.hasFiles && shell.wide
+                            active: shell.menuOpen
+                            onClicked: shell.menuOpen = !shell.menuOpen
+                        }
                     }
                 }
                 Row {
@@ -166,6 +197,15 @@ Item {
                 }
             }
         }
+    }
+
+    // ------------------------------------------------- menu, About, file dialogs (C++ app)
+    Loader {
+        anchors.fill: parent
+        active: shell.hasFiles
+        source: active ? "AppMenu.qml" : ""
+        z: 10
+        onLoaded: item.shell = shell
     }
 
     // ------------------------------------------------------- graph explorer

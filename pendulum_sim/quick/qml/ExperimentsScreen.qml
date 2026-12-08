@@ -213,6 +213,13 @@ Item {
                             onClicked: experiments.useGains(modelData.index)
                         }
                         Btn {
+                            visible: typeof files !== "undefined"      // C++ app: system file dialog
+                            text: "Export CSV"
+                            textSize: 14
+                            implicitHeight: 40
+                            onClicked: files.ask("exportRun", modelData.index)
+                        }
+                        Btn {
                             text: "Remove"
                             textSize: 14
                             implicitHeight: 40
@@ -227,6 +234,22 @@ Item {
             visible: experiments.runs.length > 1
             text: "Remove all runs"
             onClicked: experiments.clear()
+        }
+        Row {                                          // runs to and from a file (C++ app)
+            visible: typeof files !== "undefined"
+            width: parent.width
+            spacing: 8
+            Btn {
+                width: (parent.width - 8) / 2
+                text: "Load runs…"
+                onClicked: files.ask("openRuns")
+            }
+            Btn {
+                width: (parent.width - 8) / 2
+                text: "Save runs…"
+                enabled: experiments.runs.length > 0
+                onClicked: files.ask("saveRuns")
+            }
         }
     }
 

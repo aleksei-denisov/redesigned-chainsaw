@@ -167,6 +167,21 @@ Item {
                         }
                     }
                 }
+                // configuration files (C++ app: the `files` object with the system dialogs)
+                Caption { text: "Configuration file"; visible: typeof files !== "undefined" }
+                Mono {
+                    visible: typeof files !== "undefined" && files.configName.length > 0
+                    text: typeof files !== "undefined" ? files.configName : ""
+                    color: Theme.textMuted
+                }
+                Flow {
+                    visible: typeof files !== "undefined"
+                    width: parent.width
+                    spacing: 6
+                    Btn { text: "Open…"; textSize: 14; implicitHeight: Theme.touch; onClicked: files.ask("openConfig") }
+                    Btn { text: "Save"; textSize: 14; implicitHeight: Theme.touch; onClicked: files.ask("saveConfig") }
+                    Btn { text: "Save as…"; textSize: 14; implicitHeight: Theme.touch; onClicked: files.ask("saveConfigAs") }
+                }
             }
 
             Section {

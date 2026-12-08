@@ -30,7 +30,10 @@ Window {
     onClosing: (close) => {
         if (App.ready && !exitDialog.confirmed) {
             close.accepted = false
-            App.back()
+            if (Qt.platform.os === "android")
+                App.back()                              // Back goes up a level first
+            else
+                askExit = true                          // the desktop's close button asks right away
         }
     }
 

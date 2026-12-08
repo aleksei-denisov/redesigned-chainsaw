@@ -9,6 +9,7 @@
 // New in C++: a run that spent ≥ 10 % of the time at the actuator limit gets a warning
 // (improvement 2).
 #include <QObject>
+#include <QUrl>
 #include <QTimer>
 #include <QVariantList>
 #include <memory>
@@ -64,6 +65,14 @@ public:
     Q_INVOKABLE void remove(int i);
     Q_INVOKABLE void clear();
     Q_INVOKABLE void useGains(int i);
+    /// Files (desktop reference: ui/experiment_panel.py save / load / export_selected). All return
+    /// false after reporting the reason through the simulation's `message` signal.
+    Q_INVOKABLE bool saveRuns(const QUrl& url);
+    Q_INVOKABLE bool loadRuns(const QUrl& url);        ///< appends to the runs already there
+    Q_INVOKABLE bool exportCsv(int i, const QUrl& url);
+    Q_INVOKABLE QString suggestedCsvName(int i) const;
+    /// The experiment settings as currently edited in the form.
+    pendulum::ExperimentSettings settings() const { return form_.settings(); }
     void shutdown();
     void poll();  ///< public for tests
 

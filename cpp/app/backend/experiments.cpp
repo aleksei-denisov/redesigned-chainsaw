@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cmath>
 
+#include "fileio.h"
 #include "parameters.h"
 #include "pendulum/session/rules.hpp"
 #include "pendulum/session/texts.hpp"
+#include "pendulum/session/plot.hpp"
 #include "simulation.h"
 
 namespace app {
@@ -217,6 +219,55 @@ void ExperimentsBridge::useGains(int i) {
     const auto& r = results_[static_cast<std::size_t>(i)];
     if (controller_->useRunGains(r.config))
         Q_EMIT sim_->message("info", QStringLiteral("Gains of '%1' applied (undo on Controller)").arg(qs(r.name)));
+}
+
+bool ExperimentsBridge::saveRuns(const QUrl& url) {
+    if (results_.empty()) {
+        Q_EMIT sim_->message("info", QStringLiteral("No runs to save yet"));
+        return false;
+    }
+    QString error;
+    if (!fileio::write(url, [&](const std::string& path) { pendulum::saveExperiments(results_, path); }, &error)) {
+        Q_EMIT sim_->message("error", QStringLiteral("Could not save the runs: %1").arg(error));
+        return false;
+    }
+    Q_EMIT sim_->message("info", QStringLiteral("Saved %1 runs to %2").arg(results_.size()).arg(fileio::displayName(url)));
+    return true;
+}
+
+bool ExperimentsBridge::loadRuns(const QUrl& url) {
+    std::vector<pendulum::ExperimentResult> loaded;
+    QString error;
+    if (!fileio::read(url, [&](const std::string& path) { loaded = pendulum::loadExperiments(path); }, &error)) {
+        Q_EMIT sim_->message("error", QStringLiteral("Could not load the runs: %1").arg(error));
+        return false;
+    }
+    for (auto& r : loaded) {
+        results_.push_back(std::move(r));
+        colors_.push_back(next_color_++);
+    }
+    counter_ += static_cast<int>(loaded.size());
+    changed();
+    Q_EMIT sim_->message("info", QStringLiteral("Loaded %1 runs").arg(loaded.size()));
+    return true;
+}
+
+bool ExperimentsBridge::exportCsv(int i, const QUrl& url) {
+    if (i < 0 || i >= static_cast<int>(results_.size())) return false;
+    const auto& r = results_[static_cast<std::size_t>(i)];
+    QString error;
+    if (!fileio::write(url, [&](const std::string& path) { pendulum::exportCsv(r, path); }, &error)) {
+        Q_EMIT sim_->message("error", QStringLiteral("Could not export the run: %1").arg(error));
+        return false;
+    }
+    Q_EMIT sim_->message("info", QStringLiteral("Exported '%1' to %2").arg(qs(r.name), fileio::displayName(url)));
+    return true;
+}
+
+QString ExperimentsBridge::suggestedCsvName(int i) const {
+    if (i < 0 || i >= static_cast<int>(results_.size())) return QStringLiteral("run.csv");
+    const auto slug = pendulum::session::plot::slug(results_[static_cast<std::size_t>(i)].name);
+    return QString::fromStdString(slug.empty() ? "run" : slug) + QStringLiteral(".csv");
 }
 
 std::vector<pendulum::session::plot::Curve> ExperimentsBridge::curves(const std::string& key,
