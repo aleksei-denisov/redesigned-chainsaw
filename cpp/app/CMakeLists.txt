@@ -3,8 +3,8 @@
 find_package(Qt6 6.4 REQUIRED COMPONENTS Quick Gui)
 set(CMAKE_AUTOMOC ON)
 
-set(PENDULUM_APP_VERSION "0.16")        # shown in About, also the Android version name
-set(PENDULUM_APP_VERSION_CODE 16)
+set(PENDULUM_APP_VERSION "0.17")        # shown in About, also the Android version name
+set(PENDULUM_APP_VERSION_CODE 17)
 
 set(QUICK_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../pendulum_sim/quick)
 file(GLOB QML_FILES ${QUICK_DIR}/qml/*.qml)
@@ -38,6 +38,13 @@ qt_add_resources(pendulum_app "shared_qml"
     PREFIX "/"
     BASE ${QUICK_DIR}
     FILES ${QML_FILES} ${FONT_FILES})
+# QML that only the desktop build has: the native menu bar (Qt.labs.platform; not in Android's import scan)
+if(NOT ANDROID AND NOT IOS)
+    qt_add_resources(pendulum_app "desktop_qml"
+        PREFIX "/qml"                      # next to the shared QML, where Shell.qml finds it
+        BASE ${CMAKE_CURRENT_SOURCE_DIR}/desktop
+        FILES desktop/NativeMenuBar.qml)
+endif()
 target_link_libraries(pendulum_app PRIVATE pendulum_app_backend)
 target_compile_definitions(pendulum_app PRIVATE PENDULUM_APP_VERSION="${PENDULUM_APP_VERSION}")
 set_target_properties(pendulum_app PROPERTIES

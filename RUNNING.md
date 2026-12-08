@@ -232,4 +232,8 @@ The Qt Quick app on the C++ core runs alongside the Python app (build and option
 - **Shortcuts** (Cmd instead of Ctrl on the Mac): Space start / pause, F5 start, F6 pause, Ctrl+R
   reset, Ctrl+Shift+R restart, F7 step, Ctrl+←/→ push, Ctrl+0 fit the view, Ctrl+1 … 7 the screens,
   Ctrl+O / Ctrl+S / Ctrl+Shift+S open / save / save as, Ctrl+Q quit, F1 About.
-- Closing the window asks "Exit the app?".
+- **Recent files**: File → Open recent lists the last eight configurations you opened or saved.
+- Closing the window (or Ctrl+Q) asks "Exit the app?"; after edits that are not saved to a configuration
+  file it asks "Save changes?" with *Cancel*, *Don't save* and *Save*.
+- **macOS**: the system menu bar replaces the in-app menu (File, Simulation, View, Go, Help; Quit and About in the
+  application menu). Set `PENDULUM_NATIVE_MENU=0` to use the in-app menu there instead.

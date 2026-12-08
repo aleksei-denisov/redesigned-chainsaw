@@ -11,8 +11,10 @@ Item {
     id: root
     property Item shell                         // set by the loader
     property bool scenariosOpen: false          // the list of scenarios under File
+    property bool recentOpen: false             // the recent configuration files under File
 
     readonly property bool open: shell && shell.menuOpen
+    readonly property bool nativeMenu: shell && shell.nativeMenuActive
     readonly property real dockH: shell ? shell.dockHeight : 0
     readonly property var screenNames: ["simulate", "graphs", "controller", "model", "autotune", "experiments", "settings"]
 
@@ -25,10 +27,10 @@ Item {
     FileDialogs { id: dialogs }
 
     // ---- shortcuts for files and quitting
-    Shortcut { sequences: [StandardKey.Open]; onActivated: files.ask("openConfig") }
-    Shortcut { sequences: [StandardKey.Save]; onActivated: files.ask("saveConfig") }
-    Shortcut { sequences: [StandardKey.SaveAs]; onActivated: files.ask("saveConfigAs") }
-    Shortcut { sequence: "Ctrl+Q"; onActivated: root.quit() }
+    Shortcut { enabled: !nativeMenu; sequences: [StandardKey.Open]; onActivated: files.ask("openConfig") }
+    Shortcut { enabled: !nativeMenu; sequences: [StandardKey.Save]; onActivated: files.ask("saveConfig") }
+    Shortcut { enabled: !nativeMenu; sequences: [StandardKey.SaveAs]; onActivated: files.ask("saveConfigAs") }
+    Shortcut { enabled: !nativeMenu; sequence: "Ctrl+Q"; onActivated: root.quit() }
     Shortcut { sequence: "F1"; onActivated: shell.aboutOpen = true }
     Shortcut { sequence: "Esc"; enabled: root.open || (shell && shell.aboutOpen)
         onActivated: { root.close(); shell.aboutOpen = false } }
@@ -110,6 +112,26 @@ Item {
                     width: menu.column
                     Heading { text: "File" }
                     Entry { label: "Open configuration…"; hint: "Ctrl+O"; onActivated: root.run(() => files.ask("openConfig")) }
+                    Entry {                      // opens the list below; the menu stays
+                        label: "Open recent"
+                        hint: root.recentOpen ? "▾" : "▸"
+                        enabled: files.recent.length > 0
+                        onActivated: root.recentOpen = !root.recentOpen
+                    }
+                    Repeater {
+                        model: root.recentOpen ? files.recent : []
+                        Entry {
+                            required property var modelData
+                            width: left.width
+                            label: modelData.name
+                            onActivated: root.run(() => files.openRecent(modelData.url))
+                        }
+                    }
+                    Entry {
+                        visible: root.recentOpen && files.recent.length > 0
+                        label: "Clear the list"
+                        onActivated: files.clearRecent()
+                    }
                     Entry { label: "Save configuration"; hint: "Ctrl+S"; onActivated: root.run(() => files.ask("saveConfig")) }
                     Entry { label: "Save configuration as…"; hint: "Ctrl+Shift+S"; onActivated: root.run(() => files.ask("saveConfigAs")) }
                     Entry { label: "Load experiment runs…"; onActivated: root.run(() => files.ask("openRuns")) }

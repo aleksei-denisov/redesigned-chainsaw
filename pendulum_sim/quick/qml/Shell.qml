@@ -15,6 +15,8 @@ Item {
     property bool aboutOpen: false
     readonly property real dockHeight: dock.height
     readonly property bool hasFiles: typeof files !== "undefined"
+    // the system menu bar (C++ desktop app): when it is up, it owns the key equivalents
+    readonly property bool nativeMenuActive: nativeMenuLoader.status === Loader.Ready
     signal fitView()                          // Ctrl+0 and the menu: the pendulum view fits again
     readonly property bool navigable: !bench.running && !autotune.busy
     property bool pushForceOpen: false
@@ -60,20 +62,20 @@ Item {
     Shortcut { sequence: "Space"; onActivated: sim.toggle() }
     Shortcut { sequence: "F5"; onActivated: sim.start() }
     Shortcut { sequence: "F6"; onActivated: sim.pause() }
-    Shortcut { sequence: "Ctrl+R"; onActivated: sim.reset() }
-    Shortcut { sequence: "Ctrl+Shift+R"; onActivated: sim.restart() }
-    Shortcut { sequence: "F7"; onActivated: sim.step() }
-    Shortcut { sequence: "Ctrl+Left"; onActivated: shell.pushButton(-1) }
-    Shortcut { sequence: "Ctrl+Right"; onActivated: shell.pushButton(1) }
-    Shortcut { sequence: "Ctrl+0"; onActivated: shell.fitView() }
+    Shortcut { sequence: "Ctrl+R"; enabled: !shell.nativeMenuActive; onActivated: sim.reset() }
+    Shortcut { sequence: "Ctrl+Shift+R"; enabled: !shell.nativeMenuActive; onActivated: sim.restart() }
+    Shortcut { sequence: "F7"; enabled: !shell.nativeMenuActive; onActivated: sim.step() }
+    Shortcut { sequence: "Ctrl+Left"; enabled: !shell.nativeMenuActive; onActivated: shell.pushButton(-1) }
+    Shortcut { sequence: "Ctrl+Right"; enabled: !shell.nativeMenuActive; onActivated: shell.pushButton(1) }
+    Shortcut { sequence: "Ctrl+0"; enabled: !shell.nativeMenuActive; onActivated: shell.fitView() }
     // Ctrl+1 … Ctrl+7: the screens (a Shortcut is no Item, so no Repeater)
-    Shortcut { sequence: "Ctrl+1"; enabled: shell.navigable; onActivated: App.screen = "simulate" }
-    Shortcut { sequence: "Ctrl+2"; enabled: shell.navigable; onActivated: App.screen = "graphs" }
-    Shortcut { sequence: "Ctrl+3"; enabled: shell.navigable; onActivated: App.screen = "controller" }
-    Shortcut { sequence: "Ctrl+4"; enabled: shell.navigable; onActivated: App.screen = "model" }
-    Shortcut { sequence: "Ctrl+5"; enabled: shell.navigable; onActivated: App.screen = "autotune" }
-    Shortcut { sequence: "Ctrl+6"; enabled: shell.navigable; onActivated: App.screen = "experiments" }
-    Shortcut { sequence: "Ctrl+7"; enabled: shell.navigable; onActivated: App.screen = "settings" }
+    Shortcut { sequence: "Ctrl+1"; enabled: shell.navigable && !shell.nativeMenuActive; onActivated: App.screen = "simulate" }
+    Shortcut { sequence: "Ctrl+2"; enabled: shell.navigable && !shell.nativeMenuActive; onActivated: App.screen = "graphs" }
+    Shortcut { sequence: "Ctrl+3"; enabled: shell.navigable && !shell.nativeMenuActive; onActivated: App.screen = "controller" }
+    Shortcut { sequence: "Ctrl+4"; enabled: shell.navigable && !shell.nativeMenuActive; onActivated: App.screen = "model" }
+    Shortcut { sequence: "Ctrl+5"; enabled: shell.navigable && !shell.nativeMenuActive; onActivated: App.screen = "autotune" }
+    Shortcut { sequence: "Ctrl+6"; enabled: shell.navigable && !shell.nativeMenuActive; onActivated: App.screen = "experiments" }
+    Shortcut { sequence: "Ctrl+7"; enabled: shell.navigable && !shell.nativeMenuActive; onActivated: App.screen = "settings" }
 
     // the frame loop (Main.qml's FrameAnimation calls these)
     readonly property bool framesContinuous: frames.continuous     // at the display rate
@@ -156,7 +158,7 @@ Item {
                         }
                         Btn {                       // the desktop menu (C++ app, wide layout)
                             text: "Menu"
-                            visible: shell.hasFiles && shell.wide
+                            visible: shell.hasFiles && shell.wide && !shell.nativeMenuActive
                             active: shell.menuOpen
                             onClicked: shell.menuOpen = !shell.menuOpen
                         }
@@ -200,6 +202,12 @@ Item {
     }
 
     // ------------------------------------------------- menu, About, file dialogs (C++ app)
+    Loader {                                  // the system menu bar, if wanted and available
+        id: nativeMenuLoader
+        active: shell.hasFiles && files.nativeMenu
+        source: active ? "NativeMenuBar.qml" : ""
+        onLoaded: item.shell = shell
+    }
     Loader {
         anchors.fill: parent
         active: shell.hasFiles

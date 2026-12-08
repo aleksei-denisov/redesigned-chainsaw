@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QGuiApplication>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QThread>
 #include <fstream>
@@ -40,10 +41,18 @@ bool waitFor(const std::function<bool()>& done, int timeout_ms = 60000) {
     return done();
 }
 
+/// Counts a signal (the Qt Test module is not linked).
+struct Count {
+    template <typename Obj, typename Sig>
+    Count(Obj* o, Sig sig) { QObject::connect(o, sig, [this] { ++count; }); }
+    int count = 0;
+};
+
 struct Files : ::testing::Test {
     void SetUp() override {
         qapp();
         QCoreApplication::setOrganizationName("adenisov-tests");
+        QSettings().remove("quick/recent_configs");
         sim = std::make_unique<SimulationBridge>(pendulum::scenario("single_cart_full"));
         controller = std::make_unique<ControllerBridge>(sim.get());
         experiments = std::make_unique<ExperimentsBridge>(sim.get(), controller.get());
@@ -192,6 +201,92 @@ TEST_F(Files, StagedPathForDocumentsThatAreNotLocalFiles) {
     EXPECT_TRUE(experiments->loadRuns(QUrl(dir.filePath("runs.json"))));
     EXPECT_EQ(experiments->results().size(), 1u);
     EXPECT_FALSE(saidError());
+}
+
+TEST_F(Files, RecentFilesAreRemembered) {
+    EXPECT_TRUE(files->recent().isEmpty());
+    ASSERT_TRUE(files->saveConfig(local("one.json")));
+    ASSERT_TRUE(files->saveConfig(local("two.json")));
+    ASSERT_TRUE(files->openConfig(local("one.json")));  // opening moves it to the front
+    auto names = [&] {
+        QStringList out;
+        for (const auto& v : files->recent()) out << v.toMap()["name"].toString();
+        return out;
+    };
+    EXPECT_EQ(names(), (QStringList{"one.json", "two.json"}));
+    EXPECT_EQ(files->recent()[0].toMap()["url"].toUrl(), local("one.json"));
+
+    Count spy(files.get(), &FilesBridge::recentChanged);
+    for (int i = 0; i < FilesBridge::kMaxRecent + 3; ++i) ASSERT_TRUE(files->saveConfig(local(QString("f%1.json").arg(i))));
+    EXPECT_EQ(files->recent().size(), FilesBridge::kMaxRecent);  // the oldest fall off
+    EXPECT_EQ(names().first(), QString("f%1.json").arg(FilesBridge::kMaxRecent + 2));
+    EXPECT_GT(spy.count, 0);
+
+    files->clearRecent();
+    EXPECT_TRUE(files->recent().isEmpty());
+}
+
+TEST_F(Files, ARecentFileThatIsGoneIsDropped) {
+    ASSERT_TRUE(files->saveConfig(local("gone.json")));
+    ASSERT_TRUE(files->saveConfig(local("stays.json")));
+    QFile::remove(dir.filePath("gone.json"));
+    EXPECT_FALSE(files->openRecent(local("gone.json")));
+    EXPECT_TRUE(saidError());
+    ASSERT_EQ(files->recent().size(), 1);
+    EXPECT_EQ(files->recent()[0].toMap()["name"].toString(), "stays.json");
+    EXPECT_TRUE(files->openRecent(local("stays.json")));
+}
+
+TEST_F(Files, UnsavedEditsAreNoticedUntilSavedOrReplaced) {
+    EXPECT_FALSE(files->unsaved());                      // a scenario just as it starts
+    const double kp = sim->session.config.controller.loops[0].kp;
+    controller->form()->apply("loop0.kp", kp * 2);
+    EXPECT_TRUE(files->unsaved());
+    controller->form()->apply("loop0.kp", kp);            // edited back: nothing to lose
+    EXPECT_FALSE(files->unsaved());
+
+    experiments->form()->apply("duration", 9.0);          // the experiment settings count as well
+    EXPECT_TRUE(files->unsaved());
+
+    Count saved(files.get(), &FilesBridge::configSaved);
+    ASSERT_TRUE(files->saveConfig(local("s.json")));
+    EXPECT_EQ(saved.count, 1);
+    EXPECT_FALSE(files->unsaved());
+
+    controller->form()->apply("loop0.kp", kp * 3);
+    EXPECT_TRUE(files->unsaved());
+    sim->load(pendulum::scenario("double_cart_lqr"));     // another scenario replaces the edits
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(files->unsaved());
+
+    controller->form()->apply("loop0.kp", sim->session.config.controller.loops[0].kp * 2);
+    ASSERT_TRUE(files->unsaved());
+    ASSERT_TRUE(files->openConfig(local("s.json")));      // so does opening a file
+    EXPECT_FALSE(files->unsaved());
+}
+
+TEST_F(Files, AFailedOrCancelledSaveIsAnnounced) {
+    Count cancelled(files.get(), &FilesBridge::askCancelled);
+    Count saved(files.get(), &FilesBridge::configSaved);
+    EXPECT_FALSE(files->saveConfig(QUrl::fromLocalFile(dir.filePath("no/such/folder/x.json"))));
+    EXPECT_EQ(cancelled.count, 1);
+    files->pickerRejected();
+    EXPECT_EQ(cancelled.count, 2);
+    EXPECT_EQ(saved.count, 0);
+}
+
+TEST(FileIo, TheNativeMenuFollowsThePlatformAndCanBeForced) {
+    qunsetenv("PENDULUM_NATIVE_MENU");
+#ifdef Q_OS_MACOS
+    EXPECT_TRUE(FilesBridge::nativeMenu());
+#else
+    EXPECT_FALSE(FilesBridge::nativeMenu());
+#endif
+    qputenv("PENDULUM_NATIVE_MENU", "1");
+    EXPECT_TRUE(FilesBridge::nativeMenu());
+    qputenv("PENDULUM_NATIVE_MENU", "0");
+    EXPECT_FALSE(FilesBridge::nativeMenu());
+    qunsetenv("PENDULUM_NATIVE_MENU");
 }
 
 TEST(FileIo, DisplayNames) {

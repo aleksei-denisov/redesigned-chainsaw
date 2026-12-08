@@ -34,7 +34,7 @@ Item {
     }
     component Save: FileDialog {
         fileMode: FileDialog.SaveFile
-        onRejected: explorer.picking = false
+        onRejected: { explorer.picking = false; files.pickerRejected() }   // the exit dialog waits for a save
     }
 
     Open {

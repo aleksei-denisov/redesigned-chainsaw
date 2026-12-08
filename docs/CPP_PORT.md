@@ -69,7 +69,7 @@ The JSON library is nlohmann/json (config and result files, reference data).
 | 3 | Done — simulation engine, experiments, scenarios, auto-tune (improvements 1–4 included) |
 | 4 | Done — session layer: edit rules, Session + operations, undo/redo, slider mappings, forms, texts, background jobs |
 | 5 | In progress — stage 1 done: app shell, Simulate, Graphs and Settings screens on the C++ core; Android APK in CI. Stage 2 done: Controller and Model screens. Stage 3 done: Auto-tune and Experiments screens. Stage 4 done: graph analyser (device check pending) |
-| 6 | In progress — stage 1 done: configuration and experiment files, menu, keyboard shortcuts, About (below); the "?" rows of the feature matrix are checked |
+| 6 | In progress — stage 1 done: configuration and experiment files, menu, keyboard shortcuts, About; stage 2 done: native macOS menu bar (not yet run on a Mac), recent files, "Save changes?" on exit (below); the "?" rows of the feature matrix are checked |
 
 ### Phase 5, stage 1: the app on the C++ core
 
@@ -285,6 +285,26 @@ Tests: `cpp/app/tests/test_files.cpp` (config round trip with experiment setting
 runs save / load / CSV, "nothing to save", "not a runs file", the staged path, display names, `ask`). Not tried on a device: the Android document picker
 (`content://` open and save).
 
+### Phase 6, stage 2: native menu bar, recent files, unsaved changes
+
+- **Recent files**: `FilesBridge::recent` (QSettings `quick/recent_configs`, newest first, at most 8, filled by every open and save), `openRecent(url)` (a file that
+  cannot be opened any more is dropped from the list), `clearRecent()`. In the in-app menu: File → *Open recent ▸* with *Clear the list*.
+- **Unsaved changes**: `FilesBridge::unsaved()` compares the configuration (with the experiment form's settings) to a snapshot taken when it was last
+  opened, saved or replaced by a scenario, so editing a value back clears the flag. `Main.qml` asks when the exit dialog opens (Ctrl+Q, the close
+  button, Android Back from Simulate): *Save changes?* with **Cancel / Don't save / Save**. Save writes to the current file or opens the Save as dialog and
+  exits when the file is written (`configSaved`); a cancelled dialog or a failed write (`askCancelled`) returns to the question. Without edits the old
+  "Exit the app?" appears. Esc closes the exit dialog.
+- **Native menu bar** (`cpp/app/desktop/NativeMenuBar.qml`, `Qt.labs.platform`): File (open, open recent, save, save as, runs, new from scenario, Quit),
+  Simulation, View, Go (the seven screens, Ctrl+1 … 7) and Help (About); Quit and About carry the application-menu roles. It is in the desktop resources only
+  (not in the shared QML and not in the Android build, whose import scan would not find the module) and loaded by `Shell.qml` when `files.nativeMenu` is true:
+  default on macOS, never on Android and iOS, `PENDULUM_NATIVE_MENU=1` / `0` forces it on / off. While it is up, `shell.nativeMenuActive` switches off the QML
+  `Shortcut` items of the keys the menu shows (Qt would call the keys ambiguous) and hides the dock's Menu button; Space, F1, F5 and F6 stay `Shortcut`s.
+  **Not yet run on a Mac**: the file loads on Linux with Qt 6.4 and Labs.Platform installed (no QML warnings), but Linux has no native menu implementation to show it. If it
+  misbehaves on macOS, start with `PENDULUM_NATIVE_MENU=0` for the in-app menu.
+
+Tests (`test_files.cpp`): recent list (order, cap, clear, dropping a missing file), unsaved detection (edit, edit back, experiment settings, save, scenario, open), the
+failed / cancelled save signals, the environment switch.
+
 ### Phase 4 contents
 
 | C++ (`cpp/core/.../session`) | Python original | Notes |
@@ -362,7 +382,7 @@ Speed (`cpp/build/pendulum_bench`, physics step + controller, dt = 1 ms, same ma
 | 3 | Simulation, experiments, auto-tune (thread pool) | `simulation` (~2.8k lines) | 1–1.5 weeks |
 | 4 | Session layer and files (same file formats) | `session`, `ui/file_io` | 1 week |
 | 5 | Qt Quick app in C++ (QML reused) | `quick/backend` (~5.4k lines), `quick/qml` | 2–3 weeks |
-| 6 | Desktop features in QML (wide layout): stage 1 files, menu, shortcuts, About | `ui` | 2–3 weeks |
+| 6 | Desktop features in QML (wide layout): stage 1 files, menu, shortcuts, About; stage 2 native menu bar, recent files, unsaved-changes question | `ui` | 2–3 weeks |
 | 7 | Platforms and acceptance (Android, then iOS) | — | 1–1.5 weeks |
 | 8 | Switch-over; Python kept only as reference | — | — |
 
@@ -436,7 +456,8 @@ by decision the C++ app implements **every row**, on the phone, tablet and wide 
 | Feature | Desktop | Quick | Notes |
 |---|---|---|---|
 | System file dialogs (incl. Android `content://` URIs) | ✓ | ✓ | C++: `fileio` stages content:// documents through a temporary file; dialogs in `FileDialogs.qml` |
-| Menu, keyboard shortcuts, About | ✓ | — | C++, phase 6: **Menu** button in the dock (wide layout), shortcuts everywhere, About card |
+| Menu, keyboard shortcuts, About | ✓ | — | C++, phase 6: **Menu** button in the dock (wide layout), shortcuts everywhere, About card; on macOS the system menu bar instead (stage 2) |
+| Recent files, "Save changes?" on exit | ✓ | — | C++, phase 6 stage 2 |
 | Exit confirmation, "previous start did not finish" recovery | — | ✓ | Both exist in the shared `Main.qml`; on the desktop the window's close button now asks right away (Android Back still goes up one level first) |
 
 ### Graph analyser (from the first Android app)

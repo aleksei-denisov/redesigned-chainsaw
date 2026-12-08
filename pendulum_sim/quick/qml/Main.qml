@@ -15,6 +15,10 @@ Window {
     property int swaps: 0                 // frames presented (read by the performance test)
     property bool askExit: false          // set by Python on Back from the Simulate screen
     property bool shellReported: false
+    // C++ app: edits not saved to a configuration file are offered a save before the exit
+    property bool unsavedAtExit: false
+    property bool exitAfterSave: false
+    onAskExitChanged: if (askExit) unsavedAtExit = typeof files !== "undefined" && files.unsaved()
 
     onFrameSwapped: {
         swaps += 1
@@ -151,6 +155,7 @@ Window {
     }
 
     // ------------------------------------------------------------- exit dialog
+    Shortcut { sequence: "Esc"; enabled: root.askExit; onActivated: root.askExit = false }
     Rectangle {
         id: exitDialog
         property bool confirmed: false
@@ -170,26 +175,59 @@ Window {
                 width: parent.width - 2 * Theme.pad
                 spacing: Theme.gap
                 Text {
-                    text: "Exit the app?"
+                    text: root.unsavedAtExit ? "Save changes?" : "Exit the app?"
                     color: Theme.text
                     font.family: Theme.uiFont
                     font.pixelSize: 22
                     font.weight: Font.DemiBold
                 }
-                Body { width: parent.width; text: "The simulation stops." ; color: Theme.textMuted }
+                Body {
+                    width: parent.width
+                    color: Theme.textMuted
+                    text: root.unsavedAtExit
+                          ? "The configuration" + (files.configName.length ? " " + files.configName : "")
+                            + " has changes that are not saved."
+                          : "The simulation stops."
+                }
                 Row {
                     anchors.right: parent.right
                     spacing: 10
                     Btn { text: "Cancel"; onClicked: root.askExit = false }
                     Btn {
-                        text: "Exit"
-                        filled: true
+                        text: root.unsavedAtExit ? "Don't save" : "Exit"
+                        filled: !root.unsavedAtExit
                         onClicked: {
                             exitDialog.confirmed = true
                             Qt.quit()
                         }
                     }
+                    Btn {
+                        visible: root.unsavedAtExit
+                        text: "Save"
+                        filled: true
+                        onClicked: {
+                            root.exitAfterSave = true
+                            root.askExit = false
+                            files.ask("saveConfig")       // exits when saved; asks again if it was cancelled
+                        }
+                    }
                 }
+            }
+        }
+    }
+
+    Connections {                                 // the answer of the save started by the exit dialog
+        target: typeof files !== "undefined" ? files : null
+        function onConfigSaved() {
+            if (root.exitAfterSave) {
+                exitDialog.confirmed = true
+                Qt.quit()
+            }
+        }
+        function onAskCancelled() {
+            if (root.exitAfterSave) {
+                root.exitAfterSave = false
+                root.askExit = true
             }
         }
     }
