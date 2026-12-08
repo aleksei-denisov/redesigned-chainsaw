@@ -206,6 +206,16 @@ def test_settings_theme_is_remembered(app):
     SettingsBridge().theme = "system"
 
 
+def test_settings_follow_cart_is_remembered(app):
+    from pendulum_sim.quick.backend.settings import SettingsBridge
+
+    s = SettingsBridge()
+    s.followCart = True
+    assert SettingsBridge().followCart
+    SettingsBridge().followCart = False
+    assert not SettingsBridge().followCart
+
+
 class _DictStore(dict):
     def get(self, key, default=None):
         return super().get(key, default)

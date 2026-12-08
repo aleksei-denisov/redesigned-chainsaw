@@ -22,6 +22,7 @@ class SettingsBridge : public QObject {
     Q_PROPERTY(bool overlay READ overlay WRITE setOverlay NOTIFY overlayChanged)
     /// Where the Left / Right push buttons push: share of the pendulum's length from the pivot (1 = tip).
     Q_PROPERTY(double pushHeight READ pushHeight WRITE setPushHeight NOTIFY pushHeightChanged)
+    Q_PROPERTY(bool followCart READ followCart WRITE setFollowCart NOTIFY followCartChanged)
 public:
     explicit SettingsBridge(QObject* parent = nullptr);
     QString theme() const { return theme_; }
@@ -41,6 +42,8 @@ public:
     void setOverlay(bool on);
     double pushHeight() const { return push_height_; }
     void setPushHeight(double h);
+    bool followCart() const { return follow_cart_; }
+    void setFollowCart(bool on);
 Q_SIGNALS:
     void themeChanged();
     void darkChanged();
@@ -49,6 +52,7 @@ Q_SIGNALS:
     void physicsChanged();
     void overlayChanged();
     void pushHeightChanged();
+    void followCartChanged();
 private:
     bool systemDark() const;
     QSettings store_;
@@ -56,6 +60,7 @@ private:
     int graph_rate_ = 25;
     bool overlay_ = false;
     double push_height_ = 1.0;
+    bool follow_cart_ = false;
     bool system_dark_ = false;
 };
 

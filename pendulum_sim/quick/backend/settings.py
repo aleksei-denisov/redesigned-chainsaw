@@ -30,6 +30,7 @@ class SettingsBridge(QObject):
     physicsChanged = Signal()
     overlayChanged = Signal()
     pushHeightChanged = Signal()
+    followCartChanged = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -44,6 +45,7 @@ class SettingsBridge(QObject):
         except (TypeError, ValueError):
             height = 1.0
         self._push_height = height if 0.0 < height <= 1.0 else 1.0
+        self._follow_cart = self.store.value("quick/follow_cart", False) in (True, "true", "1", 1)
         self._system_dark = self._read_system_dark()
         hints = QGuiApplication.styleHints() if QGuiApplication.instance() is not None else None
         signal = getattr(hints, "colorSchemeChanged", None) if hints is not None else None
@@ -142,6 +144,16 @@ class SettingsBridge(QObject):
 
     # where Left / Right push: share of the pendulum's length from the pivot (1 = tip)
     pushHeight = Property(float, lambda self: self._push_height, _set_push_height, notify=pushHeightChanged)
+
+    def _set_follow_cart(self, on: bool) -> None:
+        on = bool(on)
+        if on != self._follow_cart:
+            self._follow_cart = on
+            self.store.setValue("quick/follow_cart", on)
+            self.followCartChanged.emit()
+
+    # the zoomed-in view moves along when the cart nears its edge
+    followCart = Property(bool, lambda self: self._follow_cart, _set_follow_cart, notify=followCartChanged)
 
 
 class ScenarioBridge(QObject):

@@ -1,5 +1,6 @@
 import QtQuick
 import PendulumItems 1.0
+import PendulumApp 1.0
 import Instrument 1.0
 
 // The pendulum as plain QML items. Python only changes four numbers per frame
@@ -16,7 +17,8 @@ import Instrument 1.0
 // tip when it starts away from the pendulum).
 // View: two fingers pinch to zoom and drag to move it, a double tap on empty space fits
 // it again (also the Fit view button); on the desktop the wheel zooms and the right or
-// middle mouse button moves it.
+// middle mouse button moves it. Follow cart (button, Settings.followCart) keeps the cart in
+// view when zoomed in.
 // Geometry follows the Widgets view: cart 0.30 × 0.12 m, rail 0.17 m below the pivot,
 // wheels 0.09 m either side, camera centred 42 % of the pendulum length above the pivot.
 Item {
@@ -46,6 +48,19 @@ Item {
         zoom = Math.max(0.25, Math.min(8, z))
         panX = qx - wx * pxPerM - width / 2
         panY = qy - wy * pxPerM - height / 2 - 0.42 * total * pxPerM
+    }
+    // follow the cart (Settings.followCart): when it comes closer to a side edge than 30 % of
+    // the width, the view moves sideways just enough to bring it back. Not while the user
+    // pinches or moves the view, and not when the whole rail already fits.
+    readonly property bool following: Settings.followCart
+    function followStep() {
+        if (!following || pinch.active || mousePan.active)
+            return
+        var margin = 0.3 * width
+        var sx = centerX + sim.cartX * pxPerM
+        var over = sx < margin ? margin - sx : (sx > width - margin ? (width - margin) - sx : 0)
+        if (over !== 0)
+            panX += Math.abs(over) < 0.5 ? over : 0.35 * over
     }
     readonly property bool canPunch: typeof sim.punchAt === "function"
     property real linkW: 10
@@ -580,6 +595,7 @@ Item {
         }
     }
     DragHandler {                                 // mouse only: touch has no buttons and would pan with one finger
+        id: mousePan
         target: null
         acceptedDevices: PointerDevice.Mouse
         acceptedButtons: Qt.RightButton | Qt.MiddleButton
@@ -595,30 +611,50 @@ Item {
             lastY = centroid.position.y
         }
     }
-    Rectangle {                                   // back to the fitted view
-        visible: !view.fitted
+    Row {                                         // view buttons: follow the cart, back to the fitted view
+        visible: !view.fitted || view.following
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.margins: 40
-        width: fitText.implicitWidth + 24
-        height: 34
-        radius: 10
-        color: Theme.surface
-        border.color: Theme.border
-        opacity: 0.92
-        Text {
-            id: fitText
-            anchors.centerIn: parent
-            text: "Fit view"
-            color: Theme.text
-            font.pixelSize: 14
+        spacing: 10
+        Rectangle {
+            width: followText.implicitWidth + 24
+            height: 34
+            radius: 10
+            color: view.following ? Theme.accent : Theme.surface
+            border.color: view.following ? Theme.accent : Theme.border
+            opacity: 0.92
+            Text {
+                id: followText
+                anchors.centerIn: parent
+                text: "Follow cart"
+                color: view.following ? Theme.onAccent : Theme.text
+                font.pixelSize: 14
+            }
+            TapHandler { onTapped: Settings.followCart = !Settings.followCart }
         }
-        TapHandler { onTapped: view.fit() }
+        Rectangle {
+            visible: !view.fitted
+            width: fitText.implicitWidth + 24
+            height: 34
+            radius: 10
+            color: Theme.surface
+            border.color: Theme.border
+            opacity: 0.92
+            Text {
+                id: fitText
+                anchors.centerIn: parent
+                text: "Fit view"
+                color: Theme.text
+                font.pixelSize: 14
+            }
+            TapHandler { onTapped: view.fit() }
+        }
     }
 
     Connections {
         target: sim
-        function onFrame() { view.place() }
+        function onFrame() { view.followStep(); view.place() }
     }
     onZoomChanged: place()
     onPanXChanged: place()

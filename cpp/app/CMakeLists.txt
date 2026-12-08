@@ -41,8 +41,8 @@ set_target_properties(pendulum_app PROPERTIES
     # Android: own application id, so it installs next to both Python apps
     QT_ANDROID_PACKAGE_NAME "com.adenisov.invertedpendulumcpp"
     QT_ANDROID_APP_NAME "Pendulum C++"
-    QT_ANDROID_VERSION_NAME "0.14"
-    QT_ANDROID_VERSION_CODE 14
+    QT_ANDROID_VERSION_NAME "0.15"
+    QT_ANDROID_VERSION_CODE 15
     QT_ANDROID_MIN_SDK_VERSION 28
     QT_ANDROID_TARGET_SDK_VERSION 35
     # androiddeployqt scans these QML files for the Qt Quick modules to bundle

@@ -239,6 +239,7 @@ Gestures on the Simulate screen (`PendulumView.qml`, shared with the Python app)
 | One-finger drag, anywhere | Rubber band (the one-finger pull of earlier versions is off in the C++ app; the Python app keeps it): touch-down is the anchor. On release a weight flies from the finger through the anchor (faster for a longer pull, 900–3200 px/s) and punches the first point of the pendulum or the cart it touches (checked in 2 px steps against the links and the cart body), at the moment it gets there, with the push force along its flight for 0.1 s. It stops touching the surface for 70 ms, then bounces off (direction reflected on the surface, a third of the speed, a little gravity) and fades. A cart punch is a punch at ratio 0 of segment 0, the pivot: the cart takes the horizontal part, the rail the rest. One weight at a time, a second finger cancels the band, a miss flies off the screen, a pull under 20 px does nothing. The touch-down point comes from a `PointHandler` (the DragHandler's `centroid.pressPosition` reads (0, 0) for touch on Android) |
 | Two fingers | Pinch zooms (0.25–8 ×) around the point between the fingers, moving them moves the view |
 | Double tap on empty space, **Fit view** | Back to the fitted view |
+| **Follow cart** (button next to Fit view, shown once the view is zoomed or moved) | The view moves sideways along with the cart: when the cart comes closer than 30 % of the width to a side edge, the view moves just enough (35 % of the gap per frame) to bring it back. Paused while you pinch or move the view. Stored as `Settings.followCart` (QSettings `quick/follow_cart`, both apps); the button stays while it is on, also in the fitted view, so it can be switched off |
 | Desktop | Wheel zooms at the cursor; right or middle button drag moves the view |
 
 The punch needs `sim.punchAt`, which only the C++ app has; in the Python app a drag still pulls the point
@@ -361,7 +362,7 @@ by decision the C++ app implements **every row**, on the phone, tablet and wide 
 |---|---|---|---|
 | Real-time simulation, fixed `dt`, start / pause / step / reset | ✓ | ✓ | |
 | Simulation settings (dt, speed, view) | ✓ | ✓ | `settings_panel`, `SettingsScreen.qml` |
-| Pendulum view: zoom (wheel / pinch), fit view, trails, clear trajectories | ✓ | ✓ | C++: two-finger pinch and pan, double tap or **Fit view**; wheel and right / middle button on the desktop |
+| Pendulum view: zoom (wheel / pinch), fit view, trails, clear trajectories | ✓ | ✓ | C++: two-finger pinch and pan, double tap or **Fit view**, optional **Follow cart**; wheel and right / middle button on the desktop |
 | Mouse / touch push | ✓ | ✓ | v2: push at the tapped point, user-set push force; C++: rubber-band punch at an angle |
 | Left / right push buttons (0.1 s pulse) | ? | ✓ | |
 | Status tiles / readouts under the view, editable tile layout, saved layouts | — | ✓ | `TileEditor.qml` |

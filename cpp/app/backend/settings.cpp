@@ -28,6 +28,8 @@ SettingsBridge::SettingsBridge(QObject* parent) : QObject(parent) {
     bool ok = false;
     const double h = store_.value("quick/push_height", 1.0).toDouble(&ok);
     push_height_ = ok && h > 0.0 && h <= 1.0 ? h : 1.0;
+    const QVariant fc = store_.value("quick/follow_cart", false);
+    follow_cart_ = fc.toBool() || fc.toString() == "true" || fc.toString() == "1";
     system_dark_ = systemDark();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
@@ -89,6 +91,14 @@ void SettingsBridge::setPushHeight(double h) {
         push_height_ = h;
         store_.setValue("quick/push_height", h);
         Q_EMIT pushHeightChanged();
+    }
+}
+
+void SettingsBridge::setFollowCart(bool on) {
+    if (on != follow_cart_) {
+        follow_cart_ = on;
+        store_.setValue("quick/follow_cart", on);
+        Q_EMIT followCartChanged();
     }
 }
 
